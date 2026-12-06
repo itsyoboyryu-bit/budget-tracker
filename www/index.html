@@ -57,6 +57,7 @@ function autoJobs(){
   if(d<0)toast('OVERDUE: '+l.name+' (due '+l.due+')');else if(d<=3)toast(d===0?'Due today: '+l.name:'Due in '+d+' days: '+l.name)});
  S.rec.forEach(r=>{const d=r.day-t.getDate();if(r.last!==cm&&d>0&&d<=3)toast('Upcoming: '+r.name+' in '+d+' days')});
  save()}
+const lamt=l=>l.kind==='one'?Math.max(0,l.total-l.paid):l.monthly;
 const daysTo=s=>Math.round((new Date(s+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5);
 const nextMonth=s=>{const d=new Date(s+'T00:00:00');const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+1);const m=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,m));return iso(d)};
 
@@ -111,19 +112,19 @@ function finishTrip(){const T=S.trip;if(!T.items.length)return toast('No items i
 
 function loans(){
  const inc=monthTx(ym(today())).filter(t=>t.type==='inc').reduce((s,t)=>s+t.amt,0)||S.budget||0;
- const active=S.loans.filter(l=>l.paid<l.total),mp=active.reduce((s,l)=>s+l.monthly,0),rc=S.rec.filter(r=>r.type!=='inc').reduce((s,r)=>s+r.amt,0),free=inc-rc-mp;
+ const active=S.loans.filter(l=>l.paid<l.total),mp=active.filter(l=>l.kind!=='one'||ym(l.due)===ym(today())).reduce((s,l)=>s+lamt(l),0),rc=S.rec.filter(r=>r.type!=='inc').reduce((s,r)=>s+r.amt,0),free=inc-rc-mp;
  return `<h1>Loans</h1><div class="card"><h2>Can I still afford my loans?</h2><div class="mut">Income/budget ${P(inc)} − monthly bills ${P(rc)} − loan payments ${P(mp)}</div>
 <div class="big ${free>=0?'pos':'neg'}">${P(free)}</div><div class="mut">${!inc?'Set a budget or add income on Home first.':free>=0?'You can afford it. You will have money left after all payments.':'Not yet affordable. Payments and bills exceed your income.'}</div></div>
-<div class="card"><h2>Add loan</h2><input id="ln" placeholder="Name (e.g. SSS loan)"><div class="row"><input id="lt" type="number" placeholder="Total to pay"><input id="lm" type="number" placeholder="Monthly payment"></div>
-<label>Next due date</label><input id="ld" type="date" value="${today()}"><label>Already paid (optional)</label><input id="lp" type="number" value="0"><button style="margin-top:8px" onclick="addLoan()">Save</button></div>
+<div class="card"><h2>Add loan</h2><input id="ln" placeholder="Name (e.g. SSS loan)"><label>Payment type</label><select id="lk" onchange="$('lm').style.display=this.value==='one'?'none':''"><option value="monthly">Monthly payments</option><option value="one">One-time payment</option></select><div class="row"><input id="lt" type="number" placeholder="Total to pay"><input id="lm" type="number" placeholder="Monthly payment"></div>
+<label>Due date (next due date for monthly)</label><input id="ld" type="date" value="${today()}"><label>Already paid (optional)</label><input id="lp" type="number" value="0"><button style="margin-top:8px" onclick="addLoan()">Save</button></div>
 ${S.loans.map(l=>{const bal=Math.max(0,l.total-l.paid),done=bal<=0,d=daysTo(l.due),st=done?['Paid','']:d<0?['Overdue','b']:d<=3?['Due soon','w']:['Upcoming',''];
  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(l.name)}</b><span class="pill ${st[1]}" style="flex:0">${st[0]}</span></div>
 <div class="bar"><i style="width:${Math.min(100,l.paid/l.total*100)}%"></i></div><div class="mut">Paid ${P(l.paid)} / ${P(l.total)} · Balance <b>${P(bal)}</b></div>
-${done?'':`<div class="mut">Due: <b>${l.due}</b> (${d<0?-d+' days overdue':d===0?'today':d+' days left'}) · Payment ${P(l.monthly)}</div>
-<div class="row" style="margin-top:8px"><select id="lw${l.id}">${accOpts()}</select><button onclick="payLoan('${l.id}')">Pay ${P(Math.min(l.monthly,bal))}</button></div>`}
+${done?'':`<div class="mut">Due: <b>${l.due}</b> (${d<0?-d+' days overdue':d===0?'today':d+' days left'}) · ${l.kind==='one'?'One-time payment':'Monthly payment'} ${P(lamt(l))}</div>
+<div class="row" style="margin-top:8px"><select id="lw${l.id}">${accOpts()}</select><button onclick="payLoan('${l.id}')">Pay ${P(Math.min(lamt(l),bal))}</button></div>`}
 <button class="d" onclick="if(confirm('Delete?')){S.loans=S.loans.filter(x=>x.id!=='${l.id}');save();draw()}">Delete</button></div>`}).join('')}`}
-function addLoan(){if(!v('ln')||!n('lt')||!n('lm'))return toast('Fill in the name, total and monthly payment.');S.loans.push({id:uid(),name:v('ln'),total:n('lt'),monthly:n('lm'),due:v('ld'),paid:n('lp')});save();draw()}
-function payLoan(id){const l=S.loans.find(x=>x.id===id),amt=Math.min(l.monthly,l.total-l.paid);addTx({type:'exp',amt,acc:v('lw'+id),cat:'Loan: '+l.name,note:'Payment for '+l.due});l.paid+=amt;l.due=nextMonth(l.due);save();draw();toast('Payment recorded.')}
+function addLoan(){const k=v('lk');if(!v('ln')||!n('lt')||(k!=='one'&&!n('lm')))return toast('Fill in the name, total and monthly payment.');S.loans.push({id:uid(),name:v('ln'),total:n('lt'),monthly:k==='one'?0:n('lm'),kind:k,due:v('ld'),paid:n('lp')});save();draw()}
+function payLoan(id){const l=S.loans.find(x=>x.id===id),amt=Math.min(lamt(l),l.total-l.paid);addTx({type:'exp',amt,acc:v('lw'+id),cat:'Loan: '+l.name,note:'Payment for '+l.due});l.paid+=amt;if(l.kind!=='one')l.due=nextMonth(l.due);save();draw();toast('Payment recorded.')}
 
 function wallets(){
  const tot=S.acc.reduce((s,a)=>s+a.bal,0);
@@ -147,7 +148,7 @@ function imp(el){const f=el.files[0];if(!f)return;f.text().then(t=>{try{S=JSON.p
 
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function catCheck(o){if(o.type!=='exp'||!S.cb[o.cat])return;const m=ym(o.date||today()),s=S.tx.filter(t=>t.type==='exp'&&t.cat===o.cat&&ym(t.date)===m).reduce((a,t)=>a+t.amt,0),l=S.cb[o.cat];if(s>=l)toast('Limit reached for '+o.cat+': '+P(l));else if(s>=l*.8)toast('80% of the budget used for '+o.cat)}
-function extras(tx,exp){const up=[];S.loans.filter(l=>l.paid<l.total).forEach(l=>{const d=daysTo(l.due);if(d<=7)up.push([d,'Loan: '+l.name,l.monthly])});const dn=new Date().getDate(),cm=ym(today());S.rec.filter(r=>r.last!==cm&&r.day>=dn&&r.day-dn<=7).forEach(r=>up.push([r.day-dn,(r.type==='inc'?'Salary: ':'Bill: ')+r.name,r.amt]));S.debts.filter(x=>!x.done&&x.due&&daysTo(x.due)<=7).forEach(x=>up.push([daysTo(x.due),(x.dir==='owe'?'I owe ':'Owed by ')+x.who,x.amt]));up.sort((a,b)=>a[0]-b[0]);const spent={};tx.filter(t=>t.type==='exp').forEach(t=>spent[t.cat]=(spent[t.cat]||0)+t.amt);const y=month.slice(0,4),mm=[];for(let i=1;i<=12;i++){const a=S.tx.filter(t=>ym(t.date)===y+'-'+pad(i));mm.push([i,a.filter(t=>t.type==='inc').reduce((s,t)=>s+t.amt,0),a.filter(t=>t.type==='exp').reduce((s,t)=>s+t.amt,0)])}const mx=Math.max(1,...mm.map(m=>Math.max(m[1],m[2])));
+function extras(tx,exp){const up=[];S.loans.filter(l=>l.paid<l.total).forEach(l=>{const d=daysTo(l.due);if(d<=7)up.push([d,'Loan: '+l.name,lamt(l)])});const dn=new Date().getDate(),cm=ym(today());S.rec.filter(r=>r.last!==cm&&r.day>=dn&&r.day-dn<=7).forEach(r=>up.push([r.day-dn,(r.type==='inc'?'Salary: ':'Bill: ')+r.name,r.amt]));S.debts.filter(x=>!x.done&&x.due&&daysTo(x.due)<=7).forEach(x=>up.push([daysTo(x.due),(x.dir==='owe'?'I owe ':'Owed by ')+x.who,x.amt]));up.sort((a,b)=>a[0]-b[0]);const spent={};tx.filter(t=>t.type==='exp').forEach(t=>spent[t.cat]=(spent[t.cat]||0)+t.amt);const y=month.slice(0,4),mm=[];for(let i=1;i<=12;i++){const a=S.tx.filter(t=>ym(t.date)===y+'-'+pad(i));mm.push([i,a.filter(t=>t.type==='inc').reduce((s,t)=>s+t.amt,0),a.filter(t=>t.type==='exp').reduce((s,t)=>s+t.amt,0)])}const mx=Math.max(1,...mm.map(m=>Math.max(m[1],m[2])));
 return `<div class='card'><h2>Coming up (7 days)</h2>${up.length?up.map(u=>`<div class='li'><div>${esc(u[1])}<div class='mut'>${u[0]<0?-u[0]+' days overdue':u[0]===0?'Today':u[0]+' days left'}</div></div><div class='right'>${P(u[2])}</div></div>`).join(''):'<div class=mut>Nothing due yet.</div>'}</div><div class='card'><h2>Budget per category</h2><div class='row'><input id='cc' placeholder='Category (e.g. Grocery)' list='cl'><input id='ca' type='number' placeholder='Limit'><button class='g' onclick='addCb()'>Set</button></div>${Object.entries(S.cb).map(([c,l],i)=>{const s=spent[c]||0,p=s/l*100;return `<div style='margin-top:6px'>${esc(c)} <span class='mut'>${P(s)} / ${P(l)}</span> <button class='d' onclick='delCb(${i})'>Remove</button><div class='bar ${p>=100?'x':p>=80?'w':''}'><i style='width:${Math.min(100,p)}%'></i></div></div>`}).join('')}</div><div class='card'><h2>Yearly report ${y}</h2><div class='mut'>Green: income · Red: expenses · Right: left over</div>${mm.map(m=>`<div class='li' style='padding:3px 0'><span style='width:30px;flex:none'>${MN[m[0]-1]}</span><div style='flex:1'><div class='bar' style='margin:1px 0'><i style='width:${m[1]/mx*100}%'></i></div><div class='bar x' style='margin:1px 0'><i style='width:${m[2]/mx*100}%'></i></div></div><span class='mut right' style='width:92px;flex:none'>${P(m[1]-m[2])}</span></div>`).join('')}<div style='margin-top:6px'><b>Total left over in ${y}:</b> ${P(mm.reduce((s,m)=>s+m[1]-m[2],0))}</div></div>`}
 function addCb(){const c=v('cc').trim(),a=n('ca');if(!c||!a)return;S.cb[c]=a;save();draw()}
 function delCb(i){delete S.cb[Object.keys(S.cb)[i]];save();draw()}
@@ -202,7 +203,7 @@ function schedNotifs(){clearTimeout(stm);stm=setTimeout(async()=>{const L=window
  try{const p=await L.requestPermissions();if(p.display!=='granted')return;const pend=await L.getPending();if(pend.notifications.length)await L.cancel({notifications:pend.notifications});
  const out=[];let id=1;const add=(date,title,body)=>{const at=new Date(date+'T09:00:00');if(at>new Date()&&out.length<60)out.push({id:id++,title,body,schedule:{at,allowWhileIdle:true}})};
  const shift=(s,d)=>{const x=new Date(s+'T00:00:00');x.setDate(x.getDate()-d);return iso(x)};
- S.loans.filter(l=>l.paid<l.total).forEach(l=>[3,1,0].forEach(d=>add(shift(l.due,d),'Loan: '+l.name,(d?'Due in '+d+' days':'Due today')+' · '+P(l.monthly))));
+ S.loans.filter(l=>l.paid<l.total).forEach(l=>[3,1,0].forEach(d=>add(shift(l.due,d),'Loan: '+l.name,(d?'Due in '+d+' days':'Due today')+' · '+P(lamt(l)))));
  S.debts.filter(x=>!x.done&&x.due).forEach(x=>[1,0].forEach(d=>add(shift(x.due,d),'Debt: '+x.who,P(x.amt))));
  const t=new Date();S.rec.forEach(r=>{for(let k=0;k<3;k++){const last=new Date(t.getFullYear(),t.getMonth()+k+1,0).getDate(),ds=iso(new Date(t.getFullYear(),t.getMonth()+k,Math.min(r.day,last)));add(shift(ds,1),(r.type==='inc'?'Salary tomorrow: ':'Bill tomorrow: ')+r.name,P(r.amt))}});
  if(out.length)await L.schedule({notifications:out})}catch(e){console.error(e)}},600)}
