@@ -21,10 +21,15 @@ label{font-size:12px;color:var(--mut);display:block;margin:6px 0 2px}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);max-width:640px;margin:auto}
 nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:12px 2px;font-size:13px}nav button.on{color:var(--pri);box-shadow:inset 0 3px var(--pri)}
 .thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;margin-right:8px}
-#toast{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:616px;margin:auto;z-index:9}
+#toast{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:616px;margin:auto;z-index:30}
 #toast div{background:var(--ink);color:var(--bg);padding:10px 12px;border-radius:10px;margin-bottom:6px;font-size:14px}
 .right{text-align:right}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:var(--pri2);color:var(--pri);width:auto;min-width:42px;padding:8px}.chip.on{background:var(--pri);color:#fff}
+.ov{position:fixed;inset:0;z-index:15;background:var(--bg);overflow:auto;padding:12px;padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));max-width:640px;margin:auto}
+.acard{border-radius:18px;padding:14px;color:#fff;min-height:130px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;margin-bottom:10px}.cardhead{display:flex;gap:10px;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}.tile{background:var(--bg);color:var(--ink);padding:10px 4px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);width:auto}.tile.on{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri)}
+.bdg{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex:none}
+details summary{cursor:pointer;padding:6px 0}
 </style></head><body>
 <div id="toast"></div><div id="app"></div>
 <nav id="nav"></nav>
@@ -59,6 +64,8 @@ function autoJobs(){
   let from=addD(r.lastRun||addD(today(),-1),1);const mf=addD(today(),-62);if(from<mf)from=mf;let cnt=0,sum=0;
   for(let s=from;s<=today();s=addD(s,1)){if(recHit(r,s)){const inc=r.type==='inc';addTx({type:inc?'inc':'exp',amt:r.amt,acc:r.acc,cat:r.name,note:inc?'Auto-add':'Auto-deduct',date:s});cnt++;sum+=r.amt}}
   r.lastRun=today();if(cnt)toast((r.type==='inc'?'Received: ':'Deducted: ')+r.name+(cnt>1?' x'+cnt:'')+' '+P(sum))});
+ S.acc.forEach(a=>{if(!a.lastInt)a.lastInt=today();if(!a.rate||a.bal<=0)return;const fq=a.freq||'monthly',per={daily:365,monthly:12,quarterly:4,yearly:1}[fq],step=s=>fq==='daily'?addD(s,1):addMonths(s,fq==='quarterly'?3:fq==='yearly'?12:1);let cur=a.lastInt,c=0;
+  while(step(cur)<=today()&&c<62){cur=step(cur);const it=a.bal*a.rate/100/per*(1-(a.tax||0)/100);if(it>=0.01)addTx({type:'inc',amt:Math.round(it*100)/100,acc:a.id,cat:'Interest',note:'Auto interest',date:cur});c++}a.lastInt=cur});
  S.loans.forEach(l=>{if(l.paid>=l.total)return;const d=daysTo(l.due);
   if(d<0)toast('OVERDUE: '+l.name+' (due '+l.due+')');else if(d<=3)toast(d===0?'Due today: '+l.name:'Due in '+d+' days: '+l.name)});
  save()}
@@ -136,33 +143,37 @@ function addLoan(){const k=v('lk'),t=n('lt');if(!v('ln')||!t)return toast('Fill 
 function payLoan(id){const l=S.loans.find(x=>x.id===id),amt=Math.min(lamt(l),l.total-l.paid);addTx({type:'exp',amt,acc:v('lw'+id),cat:'Loan: '+l.name,note:'Payment for '+l.due});l.paid+=amt;if(l.months){l.cnt=(l.cnt||0)+1;if(l.cnt<l.months)l.due=addMonths(l.borrowed,l.cnt+1)}else if(l.kind!=='one')l.due=nextMonth(l.due);save();draw();toast('Payment recorded.')}
 
 function wallets(){
- const tot=S.acc.reduce((s,a)=>s+a.bal,0);
- return `<h1>Wallets</h1><div class="card"><div class="mut">Total balance</div><div class="big">${P(tot)}</div></div>
-<div class="card"><h2>Add account</h2><div class="row"><input id="wn" placeholder="BDO, GCash, Maya..." list="wl"><input id="wb" type="number" placeholder="Starting balance"></div>
-<datalist id="wl"><option>GCash</option><option>Maya</option><option>BDO</option><option>BPI</option><option>Landbank</option><option>UnionBank</option></datalist><button style="margin-top:8px" onclick="addAcc()">Add</button></div>
-<div class="card">${S.acc.map(a=>`<div class="li"><div>${esc(a.name)}</div><div class="right"><b>${P(a.bal)}</b><br><button class="d" onclick="delAcc('${a.id}')">Delete</button></div></div>`).join('')}
-<div class="mut" style="margin-top:6px">Balances are manual: the app adds and subtracts based on the transactions you record.</div></div>
+ const tot=S.acc.filter(a=>a.net!==false).reduce((s,a)=>s+a.bal,0),spd=S.acc.filter(a=>a.net!==false).reduce((s,a)=>s+a.bal-(a.maint||0),0);
+ return `<h1>Wallets</h1><div class="card"><div class="mut">Net balance</div><div class="big">${P(tot)}</div><div class="mut">Spendable ${P(spd)}</div><button style="margin-top:8px" onclick="openAdd()">+ Add account</button></div>
+${Object.entries(S.acc.reduce((m,a,i)=>{(m[a.group||'Accounts']=m[a.group||'Accounts']||[]).push(i);return m},{})).map(([g,ix])=>`<div class="mut" style="margin:4px 0">${esc(g)}</div>`+ix.map(i=>`<div onclick="openAcc(${i})">${accCard(S.acc[i])}</div>`).join('')).join('')}
+<div class="mut" style="margin:0 0 12px">Tap an account to see details. Balances are manual: the app adds and subtracts based on the transactions you record.</div>
 <div class="card"><h2>Transfer</h2><div class="row"><select id="f1">${accOpts()}</select><select id="f2">${accOpts(S.acc[1]?.id)}</select><input id="fa" type="number" placeholder="Amount"></div><button style="margin-top:8px" onclick="xfer()">Transfer</button></div>
-<div class="card"><h2>Auto-add / auto-deduct</h2><div class="mut">Choose when it repeats. Salary twice a month: pick 15 and 30. Daily school allowance: pick Mon to Sat.</div>
-<div class="row"><select id="rk"><option value="exp">Expense (deducted)</option><option value="inc">Salary / Income (added)</option></select><input id="rn" placeholder="Salary, allowance, rent..."><input id="ra" type="number" placeholder="Amount (each time)"></div>
-<div class="row"><select id="rw">${accOpts()}</select><select id="rm" onchange="rmc()"><option value="days">Specific days of the month</option><option value="weekdays">Days of the week</option></select></div>
-<div id="rdays"><label>Pick the days of the month (a day past the month end runs on the last day)</label><div class="chips">${[...Array(31)].map((_,i)=>`<button type="button" class="chip ${recSel[0].has(i+1)?'on':''}" data-v="${i+1}" onclick="tg(this,0,${i+1})">${i+1}</button>`).join('')}</div><div class="row" style="margin-top:6px"><button type="button" class="g" onclick="preset(0,[15,30])">15 &amp; 30</button><button type="button" class="g" onclick="preset(0,[1,15])">1 &amp; 15</button><button type="button" class="g" onclick="preset(0,[30])">30 only</button></div></div>
-<div id="rwd" style="display:none"><label>Pick the days of the week</label><div class="chips">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((x,i)=>`<button type="button" class="chip ${recSel[1].has(i)?'on':''}" data-v="${i}" onclick="tg(this,1,${i})">${x}</button>`).join('')}</div><div class="row" style="margin-top:6px"><button type="button" class="g" onclick="preset(1,[1,2,3,4,5,6])">Mon to Sat</button><button type="button" class="g" onclick="preset(1,[1,2,3,4,5])">Mon to Fri</button><button type="button" class="g" onclick="preset(1,[0,6])">Weekends</button></div></div>
-<button style="margin-top:8px" onclick="addRec()">Add</button>
+<div class="card"><h2>Auto-add / auto-deduct</h2><div class="mut">Pick a date on the calendar to repeat it every month (salary on the 15th and 30th: pick both). Or tap a shortcut to repeat on weekdays.</div>
+<div class="row" style="margin-top:6px"><select id="rk"><option value="exp">Expense (deducted)</option><option value="inc">Salary / Income (added)</option></select><input id="rn" placeholder="Salary, allowance, rent..."><input id="ra" type="number" placeholder="Amount (each time)"></div>
+<div class="row"><select id="rw">${accOpts()}</select></div>
+<label>Pick a date (repeats every month)</label><input id="rcal" type="date" onchange="addRDay(this)">
+<div class="chips" id="rsel" style="margin-top:6px">${rSelHtml()}</div>
+<label>Or repeat on days of the week</label><div class="chips" id="rwdc">${rWdHtml()}</div>
+<button style="margin-top:10px" onclick="addRec()">Add</button>
 ${S.rec.map(r=>`<div class="li"><div>${esc(r.name)}<div class="mut">${r.type==='inc'?'Salary':'Expense'} · ${recText(r)} · ${esc(accName(r.acc))}</div></div><div class="right">${P(r.amt)}<br><button class="d" onclick="delRec('${r.id}')">Remove</button></div></div>`).join('')}</div>
 <div class="card"><h2>PIN lock</h2><div class='row'><input id='pn' type='password' inputmode='numeric' placeholder='${S.pin?'New PIN':'4-6 digit PIN'}'><button class='g' onclick='setPin()'>Save</button>${S.pin?`<button class='d' onclick='rmPin()'>Remove</button>`:''}</div></div><div class="card"><h2>Backup</h2><div class="row"><button class="g" onclick="exp()">Export file</button><button class="g" onclick="$('imp').click()">Import file</button></div><div class="row" style="margin-top:8px"><button class="g" onclick="copyBk()">Copy backup text</button><button class="g" onclick="$('bkw').style.display=''">Restore from text</button></div><div id="bkw" style="display:none"><textarea id="bk" rows="4" style="width:100%;margin-top:8px" placeholder="Paste backup text here"></textarea><button style="margin-top:6px" onclick="restoreBk()">Restore</button></div><input type="file" id="imp" accept=".json" hidden onchange="imp(this)">
 <button class="g" style="margin-top:8px" onclick="Notification.requestPermission().then(()=>toast('Notification permission set.'))">Turn on notifications</button></div>`}
 function addAcc(){if(!v('wn'))return;S.acc.push({id:uid(),name:v('wn'),bal:n('wb')});save();draw()}
-function delAcc(id){if(S.acc.length<2)return toast('You need at least one account.');if(confirm('Delete this account?')){S.acc=S.acc.filter(a=>a.id!==id);save();draw()}}
+function delAcc(id){if(S.acc.length<2)return toast('You need at least one account.');if(confirm('Delete this account?')){S.acc=S.acc.filter(a=>a.id!==id);closeOv();save();draw()}}
 function xfer(){const a=S.acc.find(x=>x.id===v('f1')),b=S.acc.find(x=>x.id===v('f2')),m=n('fa');if(!m||a===b)return toast('Choose two different accounts and an amount.');a.bal-=m;b.bal+=m;S.tx.unshift({id:uid(),date:today(),time:'',type:'exp',amt:0,acc:a.id,cat:'Transfer',note:a.name+' → '+b.name+' '+P(m)});save();draw();toast('Transferred.')}
 let recSel=[new Set(),new Set()];
-function tg(el,k,x){const s=recSel[k];if(s.has(x)){s.delete(x);el.classList.remove('on')}else{s.add(x);el.classList.add('on')}}
-function preset(k,a){recSel[k]=new Set(a);document.querySelectorAll(k?'#rwd .chip':'#rdays .chip').forEach(b=>b.classList.toggle('on',recSel[k].has(+b.dataset.v)))}
-function rmc(){const d=v('rm')==='days';$('rdays').style.display=d?'':'none';$('rwd').style.display=d?'none':''}
-function recText(r){if(r.mode==='weekdays'){const w=r.wd||[],N=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];return w.join()==='1,2,3,4,5,6'?'Every Mon to Sat':w.join()==='1,2,3,4,5'?'Every Mon to Fri':'Every '+w.map(i=>N[i]).join(', ')}return 'Monthly on day '+(r.days||[r.day]).join(' & ')}
+const WDS=[['Mon to Sat',[1,2,3,4,5,6]],['Mon to Fri',[1,2,3,4,5]],['Weekends',[0,6]],['Every day',[0,1,2,3,4,5,6]]];
+const sameWd=a=>recSel[1].size===a.length&&a.every(x=>recSel[1].has(x));
+function rSelHtml(){const d=[...recSel[0]].sort((a,b)=>a-b);return d.length?d.map(x=>`<button type="button" class="chip on" onclick="rmDay(${x})">Day ${x} ✕</button>`).join(''):'<span class="mut">No date picked yet.</span>'}
+function rWdHtml(){return WDS.map((x,i)=>`<button type="button" class="chip ${sameWd(x[1])?'on':''}" onclick="wdPick(${i})">${x[0]}</button>`).join('')}
+function rUpd(){$('rsel').innerHTML=rSelHtml();$('rwdc').innerHTML=rWdHtml()}
+function addRDay(el){if(!el.value)return;recSel[1]=new Set();recSel[0].add(+el.value.slice(8,10));el.value='';rUpd()}
+function rmDay(d){recSel[0].delete(d);rUpd()}
+function wdPick(i){const a=WDS[i][1];if(sameWd(a))recSel[1]=new Set();else{recSel[1]=new Set(a);recSel[0]=new Set()}rUpd()}
+function addRec(){const wd=recSel[1].size>0,sel=[...recSel[wd?1:0]].sort((a,b)=>a-b);if(!v('rn')||!n('ra'))return toast('Fill in the name and amount.');if(!sel.length)return toast('Pick a date or a weekday shortcut.');
+ S.rec.push({id:uid(),name:v('rn'),amt:n('ra'),acc:v('rw'),type:v('rk'),mode:wd?'weekdays':'days',days:wd?[]:sel,wd:wd?sel:[],lastRun:addD(today(),-1)});recSel=[new Set(),new Set()];save();autoJobs();draw()}
+function recText(r){if(r.mode==='weekdays'){const w=r.wd||[],N=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];return w.length===7?'Every day':w.join()==='1,2,3,4,5,6'?'Every Mon to Sat':w.join()==='1,2,3,4,5'?'Every Mon to Fri':'Every '+w.map(i=>N[i]).join(', ')}return 'Monthly on day '+(r.days||[r.day]).join(' & ')}
 function delRec(id){S.rec=S.rec.filter(x=>x.id!==id);save();draw()}
-function addRec(){const mode=v('rm'),sel=[...recSel[mode==='days'?0:1]].sort((a,b)=>a-b);if(!v('rn')||!n('ra'))return toast('Fill in the name and amount.');if(!sel.length)return toast('Pick at least one day.');
- S.rec.push({id:uid(),name:v('rn'),amt:n('ra'),acc:v('rw'),type:v('rk'),mode,days:mode==='days'?sel:[],wd:mode==='weekdays'?sel:[],lastRun:addD(today(),-1)});recSel=[new Set(),new Set()];save();autoJobs();draw()}
 async function exp(){const name='budget-backup-'+today()+'.json',data=JSON.stringify(S),C=window.Capacitor&&Capacitor.Plugins;
  if(C&&C.Filesystem&&C.Share){try{const r=await C.Filesystem.writeFile({path:name,data,directory:'CACHE',encoding:'utf8'});await C.Share.share({title:'Budget Tracker backup',url:r.uri,dialogTitle:'Save or send your backup'});return}catch(e){toast('Export failed. Use Copy backup text instead.');return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Backup downloaded.')}
@@ -192,6 +203,43 @@ function lockView(){return `<div class='card' style='margin-top:80px'><h1>Locked
 function unlock(){if(v('pi')===S.pin){unlocked=true;draw()}else toast('Wrong PIN.')}
 function setPin(){const p=v('pn');if(!/^\d{4,6}$/.test(p))return toast('Use 4-6 digits only.');S.pin=p;unlocked=true;save();draw();toast('PIN set.')}
 function rmPin(){S.pin='';save();draw()}
+const TYPE={debit:'Debit',credit:'Credit',loan:'Loan',asset:'Asset'};
+const TG={'Digital banks & wallets':'Bayad:#f26b21,Cebuana Micro Savings:#0d3b66,CIMB:#d71920,Coins.ph:#1b64f2,Diskartech:#2a9d8f,GCash:#0b5fff,GoTyme:#00b7c7,GrabPay:#00a150,HelloMoney:#e53935,Komo:#8e1c5c,Maribank:#ef7d00,Maya:#101010,Netbank:#0a3d91,OwnBank:#1c1c1c,PalawanPay:#1b7f3b,PDAX:#0f9d6b,ShopeePay:#ee4d2d,Starpay:#1d3f94,Tonik:#6a4df4,UnionDigital:#4a2c8f,Uno Bank:#2b2b2b,VYBE:#7a3be0',
+'Banks in the Philippines':'AUB:#c8102e,Bank of Commerce:#1b2a6b,BDO:#0a4ea3,BDO Network Bank:#0a4ea3,BPI:#c8202f,BPI Direct BanKo:#f08a00,China Bank Savings:#d3202a,Chinabank:#c8102e,CTBC:#00776e,DBP:#0b3ea6,EastWest:#5b2a86,HSBC:#db0011,Landbank:#2e9b3f,Maybank:#d9a300,Metrobank:#4a3aa0,PBCOM:#6b6b6b,Philippine Business Bank:#0b7a75,PNB:#1e3a8a,PSBank:#d32f2f,RCBC:#1590d6,Security Bank:#2f3b52,Standard Chartered:#0473ea,Sterling Bank of Asia:#1b3f7a,UnionBank:#f26a1b',
+'Credit & financing':'Atome:#8aa800,BillEase:#5a7be0,GCredit:#1a5fd0,Home Credit:#e2231a,Kredivo:#2b3445,SpayLater:#ee4d2d',
+'Global payments':'Alipay:#1677ff,Cash App:#00c244,Payoneer:#ff4800,PayPal:#003087,Revolut:#191c1f,Venmo:#3d95ce,WeChat Pay:#07c160,Wise:#4e9f0f',
+'Government':'Pag-IBIG:#1e4fa0,PhilHealth:#2e7d32,SSS:#0d47a1'};
+const TGL=Object.entries(TG).map(([g,s])=>[g,s.split(',').map(x=>{const i=x.lastIndexOf(':');return[x.slice(0,i),x.slice(i+1)]})]);
+const ini=n=>n.split(/[\s.\-]+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+const shade=c=>{const n=parseInt(c.slice(1),16);return '#'+[16,8,0].map(s=>Math.round(((n>>s)&255)*.62).toString(16).padStart(2,'0')).join('')};
+let AF={};
+function ov(h){closeOv();const d=document.createElement('div');d.id='ov';d.className='ov';d.innerHTML=h;document.body.appendChild(d)}
+function closeOv(){const d=$('ov');if(d)d.remove()}
+function accCard(a){const c=a.color||'#1f6b4a';return `<div class='acard' style='background:linear-gradient(135deg,${c},${shade(c)})'><div class='cardhead'><div class='bdg' style='background:rgba(255,255,255,.22)'>${esc(ini(a.tpl||a.name))}</div><div style='flex:1'><b>${esc(a.name)}</b></div><span>${TYPE[a.type||'debit']}</span></div><div><div style='font-size:12px;opacity:.8'>BALANCE</div><div style='font:700 24px Georgia,serif'>${P(a.bal)}</div></div></div>`}
+function tplPicker(){return `<label>Choose a template (${TGL.reduce((s,g)=>s+g[1].length,0)} available)</label><input id='tq' placeholder='Search name or group' oninput='fTpl()'>${TGL.map((g,gi)=>`<details class='tg' style='margin-top:6px'><summary>${esc(g[0])} <span class='mut'>${g[1].length}</span></summary><div class='tiles'>${g[1].map((t,ti)=>`<button type='button' class='tile' data-s='${esc((t[0]+' '+g[0]).toLowerCase())}' onclick='pickT(${gi},${ti},this)'><span class='bdg' style='background:${t[1]}'>${esc(ini(t[0]))}</span>${esc(t[0])}</button>`).join('')}</div></details>`).join('')}`}
+function fTpl(){const q=v('tq').toLowerCase().trim();document.querySelectorAll('#ov .tile').forEach(b=>b.style.display=!q||b.dataset.s.includes(q)?'':'none');document.querySelectorAll('#ov details.tg').forEach(d=>{if(q)d.open=true})}
+function pickT(gi,ti,el){const t=TGL[gi][1][ti];$('an').value=t[0];$('ac').value=t[1];AF.tpl=t[0];document.querySelectorAll('#ov .tile').forEach(b=>b.classList.remove('on'));el.classList.add('on')}
+function setFreq(el){AF.freq=el.dataset.f;document.querySelectorAll('#ov .chip').forEach(b=>b.classList.toggle('on',b===el))}
+function openAdd(ei){const a=ei!=null?S.acc[ei]:null;AF={edit:ei,freq:(a&&a.freq)||'monthly',tpl:a?a.tpl:''};
+ ov(`<h1>${a?'Edit':'Add'} account</h1><label>Account type</label><select id='at'><option value='debit'>Debit · Cash on hand</option><option value='credit'>Credit · Money you owe</option><option value='loan'>Loans · Tracked liabilities</option><option value='asset'>Assets · Tracked asset value</option></select>
+ <label>Account name</label><input id='an' value='${esc(a?a.name:'')}' placeholder='e.g. BPI, GCash, Cash'>${a?'':tplPicker()}
+ <label>Currency</label><input value='PHP · Philippine Peso' disabled><label>Account color</label><input id='ac' type='color' value='${(a&&a.color)||'#1f6b4a'}'>
+ <label>${a?'Current balance':'Starting balance'}</label><input id='ab' type='number' value='${a?a.bal:''}' placeholder='e.g. 5000'><div class='mut'>For Credit and Loan accounts, enter the amount you owe.</div>
+ <details style='margin-top:8px'><summary>More options</summary><label>Maintaining balance (optional)</label><input id='am' type='number' value='${a&&a.maint||''}' placeholder='e.g. 2000'><div class='mut'>This amount is kept aside when calculating Spendable.</div>
+ <label>Annual interest rate % (optional)</label><input id='ar' type='number' step='0.01' value='${a&&a.rate||''}' placeholder='e.g. 3.5'><label>Interest frequency</label><div class='chips'>${['daily','monthly','quarterly','yearly'].map(f=>`<button type='button' class='chip ${f===AF.freq?'on':''}' data-f='${f}' onclick='setFreq(this)'>${f}</button>`).join('')}</div>
+ <label>Withholding tax % on interest (optional)</label><input id='at2' type='number' value='${a&&a.tax||''}' placeholder='e.g. 20'><label style='display:flex;gap:8px;align-items:center'><input id='an2' type='checkbox' style='width:auto' ${!a||a.net!==false?'checked':''}> Include in net balance</label>
+ <label>Account group</label><input id='ag' value='${esc(a&&a.group||'')}' placeholder='e.g. Accounts, Savings'></details>
+ <div class='row' style='margin-top:12px'><button onclick='saveAcc()'>Save</button><button class='g' onclick='closeOv()'>Cancel</button></div>`);$('at').value=a&&a.type||'debit'}
+function saveAcc(){const nm=v('an').trim();if(!nm)return toast('Enter an account name.');const ty=v('at'),b0=n('ab'),ei=AF.edit,o={name:nm,type:ty,color:v('ac'),maint:n('am'),rate:n('ar'),freq:AF.freq,tax:n('at2'),net:$('an2').checked,group:v('ag').trim(),tpl:AF.tpl||''};
+ if(ei!=null)Object.assign(S.acc[ei],o,{bal:b0});else S.acc.push({id:uid(),bal:(ty==='credit'||ty==='loan')?-Math.abs(b0):b0,lastInt:today(),qr:'',...o});save();closeOv();draw()}
+function openAcc(i){const a=S.acc[i];ov(`<div class='row' style='justify-content:space-between;flex-wrap:nowrap'><button class='g' style='flex:0' onclick='closeOv()'>Back</button><div class='row' style='flex:0;flex-wrap:nowrap'><button class='d' onclick='delAcc("${a.id}")'>Delete</button><button class='g' onclick='closeOv();openAdd(${i})'>Edit</button></div></div>${accCard(a)}<div class='card'><div class='row'><div><div class='mut'>NET BALANCE</div><div class='big'>${P(a.bal)}</div></div><div><div class='mut'>SPENDABLE</div><div class='big'>${P(a.bal-(a.maint||0))}</div></div></div><div class='row' style='margin-top:8px'><button class='g' onclick='accStats(${i})'>Statistics</button><button class='g' onclick='accQR(${i})'>QR code</button></div></div><div id='accp'></div>`)}
+function accStats(i){const a=S.acc[i],m=ym(today()),tx=S.tx.filter(t=>t.acc===a.id&&ym(t.date)===m);
+ const dist=ty=>{const c={};tx.filter(t=>t.type===ty).forEach(t=>c[t.cat]=(c[t.cat]||0)+t.amt);const tot=Object.values(c).reduce((s,x)=>s+x,0)||1;return Object.keys(c).length?Object.entries(c).sort((x,y)=>y[1]-x[1]).map(([k,x])=>`<div>${esc(k)} <span class='mut'>${P(x)}</span><div class='bar ${ty==='exp'?'x':''}'><i style='width:${x/tot*100}%'></i></div></div>`).join(''):`<div class='mut'>No data yet.</div>`};
+ let ein=0,eout=0;for(let k=1;k<=31;k++){const s=addD(today(),k);if(ym(s)!==m)break;S.rec.filter(r=>r.acc===a.id&&recHit(r,s)).forEach(r=>{if(r.type==='inc')ein+=r.amt;else eout+=r.amt})}
+ const inc=tx.filter(t=>t.type==='inc').reduce((s,t)=>s+t.amt,0),out=tx.filter(t=>t.type==='exp').reduce((s,t)=>s+t.amt,0);
+ $('accp').innerHTML=`<div class='card'><h2>Statistics (this month)</h2><div class='row'><div><div class='mut'>Income</div><b class='pos'>${P(inc)}</b></div><div><div class='mut'>Expenses</div><b class='neg'>${P(out)}</b></div><div><div class='mut'>Net in</div><b>${P(inc-out)}</b></div></div><h2 style='margin-top:10px'>Expense distribution</h2>${dist('exp')}<h2 style='margin-top:10px'>Income distribution</h2>${dist('inc')}<h2 style='margin-top:10px'>Rest of month (expected)</h2><div class='row'><div><div class='mut'>Expected in</div><b class='pos'>+${P(ein)}</b></div><div><div class='mut'>Expected out</div><b class='neg'>-${P(eout)}</b></div></div></div>`}
+function accQR(i){const a=S.acc[i];$('accp').innerHTML=`<div class='card'><h2>QR code</h2>${a.qr?`<img src='${a.qr}' style='max-width:100%;border-radius:10px;background:#fff' alt='QR'>`:`<div class='mut'>No QR code yet. Add an image from your gallery to show it here.</div>`}<input type='file' accept='image/*' style='margin-top:8px' onchange='upQR(${i},this)'>${a.qr?`<button class='d' onclick='S.acc[${i}].qr="";save();accQR(${i})'>Remove QR</button>`:''}</div>`}
+function upQR(i,el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);S.acc[i].qr=c.toDataURL('image/jpeg',.85);save();accQR(i)};im.src=r.result};r.readAsDataURL(f)}
 const tabs=[['home','Home'],['grocery','Grocery'],['loans','Loans'],['goals','Savings'],['wallets','Wallets']];
 function draw(){if(S.pin&&!unlocked){$('nav').innerHTML='';$('app').innerHTML=lockView();return}$('app').innerHTML={home,grocery,loans,goals,wallets}[tab]();
  $('nav').innerHTML=tabs.map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';draw();scrollTo(0,0)">${l}</button>`).join('')}
