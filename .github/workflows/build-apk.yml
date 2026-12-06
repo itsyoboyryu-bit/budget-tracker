@@ -1,0 +1,51 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install packages and offline reader files
+        run: |
+          npm install
+          npm run vendor
+      - name: Create Android project
+        run: npx cap add android
+      - name: Add camera and notification permissions
+        run: |
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+      - name: App icon
+        continue-on-error: true
+        run: |
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor "#1f6b4a" --iconBackgroundColorDark "#1f6b4a" --splashBackgroundColor "#1f6b4a" --splashBackgroundColorDark "#1f6b4a"
+      - name: Sync web files into the app
+        run: npx cap sync android
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk budget-tracker.apk
+      - name: Publish download link
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest budget-tracker.apk --title "Budget Tracker APK" --notes "Download budget-tracker.apk and install it on your Android phone."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: budget-tracker-apk
+          path: budget-tracker.apk
