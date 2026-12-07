@@ -267,17 +267,22 @@ let tw=null,localT=false;
 const abs=p=>new URL(p,location.href).href;
 function loadTess(){return new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/tesseract.min.js';s.onload=()=>{localT=true;ok()};s.onerror=()=>{const c=document.createElement('script');c.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';c.onload=ok;c.onerror=()=>no(new Error('reader files not found'));document.head.appendChild(c)};document.head.appendChild(s)})}
 function prep(blob){return new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const s=Math.min(1,1100/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||blob),'image/png')};im.onerror=()=>res(blob);im.src=u})}
+const nativeOcr=()=>{const C=window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.OcrPlugin};
+const b2d=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+function prepJ(blob){return new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const s=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||blob),'image/jpeg',.85)};im.onerror=()=>res(blob);im.src=u})}
 let twp=null,curSay=null;
 function getTw(){if(tw)return Promise.resolve(tw);
  if(!twp)twp=(async()=>{if(!window.Tesseract)await loadTess();const o={logger:m=>{if(m.status==='recognizing text'&&curSay)curSay('Reading... '+Math.round(m.progress*100)+'%')}};
   if(localT)Object.assign(o,{workerPath:abs('vendor/worker.min.js'),corePath:abs('vendor/core'),langPath:abs('vendor/lang'),gzip:true,workerBlobURL:false});
   const w=await Tesseract.createWorker('eng',1,o);await w.setParameters({tessedit_pageseg_mode:'11'});tw=w;return w})().catch(e=>{twp=null;throw e});
  return twp}
-function warm(){if(!tw&&!twp)getTw().catch(()=>{})}
+function warm(){if(nativeOcr())return;if(!tw&&!twp)getTw().catch(()=>{})}
 async function readPic(){const f=capBlob||($('gp')&&$('gp').files[0]);if(!f)return toast('Take a picture first.');
- const say=t=>{const e=$('ocrst');if(e)e.textContent=t};say('Reading the picture... (the first time takes longer)');
- try{curSay=say;await getTw();
-  const r=await tw.recognize(await prep(f)),it=parseOcr(r.data);
+ const say=t=>{const e=$('ocrst');if(e)e.textContent=t};say('Reading the picture...');
+ try{curSay=say;let d=null;const N=nativeOcr();
+  if(N){try{const o=await N.recognize({image:await b2d(await prepJ(f))});d={text:o.text||'',lines:o.lines||[],words:(o.words||[]).map(w=>({text:w.text,confidence:100,bbox:{y0:0,y1:w.height}}))}}catch(e){console.error(e);d=null}}
+  if(!d){await getTw();d=(await tw.recognize(await prep(f))).data}
+  const it=parseOcr(d);
   if(it.name&&$('gn'))$('gn').value=it.name;if(it.price&&$('gpr'))$('gpr').value=it.price;
   if(it.name&&it.price){say('Read: '+it.name+' · '+P(it.price));await pushItem(it.name,it.price,1,f);capBlob=null;toast('Added: '+it.name+' '+P(it.price)+'. Tap Edit in the cart if it is wrong.')}
   else say(it.name||it.price?'Could not read everything. Complete the missing field, then tap Add to cart.':'Nothing readable found. Try again closer to the price tag, or type it.')}
@@ -286,8 +291,8 @@ function parseOcr(d){const num=t=>{const m=String(t).replace(/[,\s]/g,'').match(
  const words=(d.words||[]).filter(w=>w.confidence>40&&/\d/.test(w.text)&&!/[A-Za-z]{2,}/.test(w.text));let price=0,best=0;
  words.forEach(w=>{const x=num(w.text),h=w.bbox.y1-w.bbox.y0;if(x>=1&&x<100000&&h>best){best=h;price=x}});
  if(!price){const m=(d.text||'').match(/(?:₱|PHP|Php|P)\s*(\d[\d,]*(?:\.\d{1,2})?)/);if(m)price=num(m[1]);else{const m2=(d.text||'').match(/(\d{1,5}[.,]\d{2})\b/);if(m2)price=num(m2[1].replace(',','.'))}}
- const L=(d.lines||[]).map(l=>l.text.trim()).filter(t=>{const a=t.replace(/[^A-Za-z]/g,'').length;return a>=4&&a>=t.length*.6&&t.length<=45});
- const name=(L.sort((a,b)=>b.length-a.length)[0]||'').replace(/[^\w\s&'\-.%]/g,'').replace(/\s+/g,' ').trim();return{name,price}}
+ const L=(d.lines||[]).map(l=>({t:l.text.trim(),h:l.height||1})).filter(o=>{const a=o.t.replace(/[^A-Za-z]/g,'').length;return a>=4&&a>=o.t.length*.6&&o.t.length<=45});
+ const name=(L.sort((a,b)=>b.h*Math.sqrt(b.t.length)-a.h*Math.sqrt(a.t.length))[0]||{t:''}).t.replace(/[^\w\s&'\-.%]/g,'').replace(/\s+/g,' ').trim();return{name,price}}
 /* ---------- Local notifications (mobile app, even when closed) ---------- */
 let stm;
 function schedNotifs(){clearTimeout(stm);stm=setTimeout(async()=>{const L=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;if(!L)return;
