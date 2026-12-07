@@ -69,7 +69,7 @@ function autoJobs(){
  S.loans.forEach(l=>{if(l.paid>=l.total)return;const d=daysTo(l.due);
   if(d<0)toast('OVERDUE: '+l.name+' (due '+l.due+')');else if(d<=3)toast(d===0?'Due today: '+l.name:'Due in '+d+' days: '+l.name)});
  save()}
-const lamt=l=>{const rem=Math.max(0,l.total-l.paid);return l.kind==='one'||(l.months&&(l.cnt||0)+1>=l.months)?rem:Math.min(l.monthly,rem)};
+const lamt=l=>{const rem=Math.max(0,l.total-l.paid),r2=x=>Math.round(x*100)/100;if(l.kind==='one')return r2(rem);if(l.months){if((l.cnt||0)+1>=l.months)return r2(rem);return r2(Math.max(0,Math.min(rem,((l.cnt||0)+1)*l.monthly-l.paid)))}return r2(Math.min(l.monthly,rem))};
 const daysTo=s=>Math.round((new Date(s+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5);
 const nextMonth=s=>{const d=new Date(s+'T00:00:00');const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+1);const m=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,m));return iso(d)};
 
@@ -106,17 +106,17 @@ ${S.trips.length?`<div class="card"><h2>Past trips</h2>${S.trips.map(t=>`<div cl
 ${listCard(1)}<div class="card"><h2>Add item</h2><button type="button" style="width:100%" onclick="openCam()">Open camera</button><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" style="width:auto" ${S.autoCam!==false?'checked':''} onchange="S.autoCam=this.checked;save()"> Auto-open camera for each item</label><div id="ocrst" class="mut" style="margin:6px 0">${capBlob?'Photo ready. Check the name and price.':''}</div><label>Or choose a picture from your gallery</label><input type="file" id="gp" accept="image/*" onchange="capBlob=null;readPic()">
 <div class="row"><input id="gn" placeholder="Item name" list="il" oninput="fillPrice()"><input id="gpr" type="number" placeholder="Price" step="0.01"><input id="gq" type="number" value="1" min="1" style="max-width:80px"></div>
 <datalist id="il">${Object.keys(S.prices).map(k=>`<option value="${esc(k)}">`).join('')}</datalist><button style="margin-top:8px" onclick="addItem()">Add to cart</button></div>
-<div class="card"><h2>Cart (${T.items.length})</h2>${T.items.length?T.items.map((i,x)=>`<div class="li"><div class="row" style="flex-wrap:nowrap">${i.photo?`<img class="thumb" src="${i.photo}" alt="">`:''}<div>${esc(i.name)}<div class="mut">${P(i.price)} × ${i.qty}</div></div></div><div class="right">${P(i.price*i.qty)}<br><button class="d" onclick="rmItem(${x})">Remove</button></div></div>`).join(''):'<div class="mut">Cart is empty. Take a picture of the price tag.</div>'}</div>
+<div class="card"><h2>Cart (${T.items.length})</h2>${T.items.length?T.items.map((i,x)=>`<div class="li"><div class="row" style="flex-wrap:nowrap">${i.photo?`<img class="thumb" src="${i.photo}" alt="">`:''}<div>${esc(i.name)}<div class="mut">${P(i.price)} × ${i.qty}</div></div></div><div class="right">${P(i.price*i.qty)}<br><button class="d" onclick="editItem(${x})">Edit</button> <button class="d" onclick="rmItem(${x})">Remove</button></div></div>`).join(''):'<div class="mut">Cart is empty. Take a picture of the price tag.</div>'}</div>
 <div class="card"><label>Pay from</label><select id="ga">${accOpts()}</select><div class="row" style="margin-top:8px"><button onclick="finishTrip()">Finish and record</button><button class="g" onclick="if(confirm('Cancel this trip?')){S.trip=null;save();draw()}">Cancel</button></div></div>`}
 function addStore(){const s=v('gns').trim();if(s&&!S.stores.includes(s)){S.stores.push(s);save();draw()}}
 function startTrip(){S.trip={store:v('gs'),budget:n('gb'),date:today(),items:[],w80:false,w100:false};save();draw();if(S.autoCam!==false)setTimeout(openCam,300)}
 function fillPrice(){const p=S.prices[v('gn')];if(p&&!v('gpr'))$('gpr').value=p}
 function shrink(file){return new Promise(res=>{if(!file)return res('');const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,320/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.6))};im.onerror=()=>res('');im.src=r.result};r.readAsDataURL(file)})}
-async function addItem(){const name=v('gn').trim(),price=n('gpr'),qty=parseInt(v('gq'))||1;if(!name||!price)return toast('Enter the name and price.');
- const photo=await shrink(capBlob||$('gp').files[0]);capBlob=null;const T=S.trip;T.items.push({name,price,qty,photo});S.prices[name]=price;
- const tot=T.items.reduce((s,i)=>s+i.price*i.qty,0);
+async function addItem(){const name=v('gn').trim(),price=n('gpr'),qty=parseInt(v('gq'))||1;if(!name||!price)return toast('Enter the name and price.');await pushItem(name,price,qty,capBlob||$('gp').files[0]);capBlob=null}
+async function pushItem(name,price,qty,blob){const photo=await shrink(blob),T=S.trip;T.items.push({name,price,qty,photo});S.prices[name]=price;const tot=T.items.reduce((s,i)=>s+i.price*i.qty,0);
  if(T.budget&&tot>=T.budget&&!T.w100){T.w100=true;toast('You reached your limit of '+P(T.budget)+'!')}else if(T.budget&&tot>=T.budget*.8&&!T.w80){T.w80=true;toast('You have used 80% of your grocery budget.')}
  save();draw();if(S.autoCam!==false)setTimeout(openCam,300)}
+function editItem(x){const it=S.trip.items[x],nm=prompt('Item name',it.name);if(nm===null)return;const pr=prompt('Price',it.price);if(pr===null)return;const p=parseFloat(pr);if(nm.trim())it.name=nm.trim();if(p>0){it.price=p;S.prices[it.name]=p}save();draw()}
 function rmItem(x){S.trip.items.splice(x,1);save();draw()}
 function finishTrip(){const T=S.trip;if(!T.items.length)return toast('No items in cart.');const total=T.items.reduce((s,i)=>s+i.price*i.qty,0);
  addTx({type:'exp',amt:total,acc:v('ga'),cat:'Grocery',note:T.store+' ('+T.items.length+' items)',date:T.date});
@@ -130,9 +130,9 @@ function loans(){
 <div class="card"><h2>Add loan</h2><input id="ln" placeholder="Name (e.g. SSS loan)"><label>Payment type</label><select id="lk" onchange="lkc()"><option value="monthly">Monthly payments</option><option value="one">One-time payment</option></select><div class="row"><input id="lt" type="number" placeholder="Total to pay"><input id="lm" type="number" placeholder="Monthly payment (auto if blank)"></div><div id="lmo"><div class="row"><div><label>Date borrowed</label><input id="lb" type="date" value="${today()}"></div><div><label>Number of months</label><input id="lc" type="number" min="1" placeholder="e.g. 12"></div></div><div class="mut">Due dates follow the same day every month after the date borrowed.</div></div><div id="lone" style="display:none"><label>Due date</label><input id="ld" type="date" value="${today()}"></div><label>Already paid (optional)</label><input id="lp" type="number" value="0"><button style="margin-top:8px" onclick="addLoan()">Save</button></div>
 ${S.loans.map(l=>{const bal=Math.max(0,l.total-l.paid),done=bal<=0,d=daysTo(l.due),st=done?['Paid','']:d<0?['Overdue','b']:d<=3?['Due soon','w']:['Upcoming',''];
  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(l.name)}</b><span class="pill ${st[1]}" style="flex:0">${st[0]}</span></div>
-<div class="bar"><i style="width:${Math.min(100,l.paid/l.total*100)}%"></i></div><div class="mut">Paid ${P(l.paid)} / ${P(l.total)} · Balance <b>${P(bal)}</b></div>${l.months?`<div class="mut">Month <b>${Math.min(l.cnt||0,l.months)}</b> of ${l.months} paid · ${Math.max(0,l.months-(l.cnt||0))} left · borrowed ${l.borrowed}</div>`:''}
+<div class="bar"><i style="width:${Math.min(100,l.paid/l.total*100)}%"></i></div><div class="mut">Paid ${P(l.paid)} / ${P(l.total)} · Balance <b>${P(bal)}</b></div>${l.months?`<div class="mut">Month <b>${Math.min(l.cnt||0,l.months)}</b> of ${l.months} paid · ${Math.max(0,l.months-(l.cnt||0))} left · borrowed ${l.borrowed}</div>${l.paid-(l.cnt||0)*l.monthly>0.005&&!done?`<div class="mut">Partly paid: ${P(l.paid-(l.cnt||0)*l.monthly)} toward this payment</div>`:''}`:''}
 ${done?'':`<div class="mut">Due: <b>${l.due}</b> (${d<0?-d+' days overdue':d===0?'today':d+' days left'}) · ${l.kind==='one'?'One-time payment':l.months?'Payment '+((l.cnt||0)+1)+' of '+l.months:'Monthly payment'} ${P(lamt(l))}</div>
-<div class="row" style="margin-top:8px"><select id="lw${l.id}">${accOpts()}</select><button onclick="payLoan('${l.id}')">Pay ${P(Math.min(lamt(l),bal))}</button></div>`}
+<label>Amount to pay (you can change it)</label><div class="row"><input id="lx${l.id}" type="number" step="0.01" value="${Math.min(lamt(l),bal)}"><select id="lw${l.id}">${accOpts()}</select><button onclick="payLoan('${l.id}')">Pay</button></div>`}
 ${sched(l)}<button class="d" onclick="if(confirm('Delete?')){S.loans=S.loans.filter(x=>x.id!=='${l.id}');save();draw()}">Delete</button></div>`}).join('')}`}
 function lkc(){const o=v('lk')==='one';$('lmo').style.display=o?'none':'';$('lone').style.display=o?'':'none';$('lm').style.display=o?'none':''}
 function sched(l){if(!l.months)return'';let r='';for(let k=1;k<=l.months;k++){const ds=addMonths(l.borrowed,k),d=daysTo(ds),pd=k<=(l.cnt||0),a=k===l.months?Math.max(0,l.total-l.monthly*(l.months-1)):l.monthly;r+=`<div class='li' style='padding:4px 0'><span>#${k} · ${ds}</span><span>${P(a)} <span class='pill ${pd?'':d<0?'b':d<=3?'w':''}'>${pd?'Paid':d<0?'Overdue':d===0?'Today':d<=3?'Due in '+d+'d':'Upcoming'}</span></span></div>`}return `<details style='margin-top:8px'><summary class='mut'>Payment schedule</summary>${r}</details>`}
@@ -140,7 +140,14 @@ function addLoan(){const k=v('lk'),t=n('lt');if(!v('ln')||!t)return toast('Fill 
  if(k==='one'){S.loans.push({id:uid(),name:v('ln'),total:t,monthly:0,kind:'one',due:v('ld')||today(),paid:n('lp')});save();draw();return}
  const mo=parseInt(v('lc'));if(!mo||mo<1)return toast('Enter the number of months.');const m=n('lm')||Math.round(t/mo*100)/100,b=v('lb')||today(),paid=n('lp'),cnt=Math.min(mo,Math.floor(paid/m+1e-9));
  S.loans.push({id:uid(),name:v('ln'),total:t,monthly:m,kind:'monthly',months:mo,borrowed:b,cnt,due:addMonths(b,Math.min(cnt+1,mo)),paid});save();draw()}
-function payLoan(id){const l=S.loans.find(x=>x.id===id),amt=Math.min(lamt(l),l.total-l.paid);addTx({type:'exp',amt,acc:v('lw'+id),cat:'Loan: '+l.name,note:'Payment for '+l.due});l.paid+=amt;if(l.months){l.cnt=(l.cnt||0)+1;if(l.cnt<l.months)l.due=addMonths(l.borrowed,l.cnt+1)}else if(l.kind!=='one')l.due=nextMonth(l.due);save();draw();toast('Payment recorded.')}
+function payLoan(id){const l=S.loans.find(x=>x.id===id),rem=Math.max(0,l.total-l.paid),amt=Math.round(parseFloat(v('lx'+id))*100)/100,a=S.acc.find(x=>x.id===v('lw'+id));
+ if(!(amt>0))return toast('Enter the amount to pay.');if(amt>rem+0.001)return toast('That is more than the remaining balance of '+P(rem)+'.');
+ if(a&&(a.type||'debit')==='debit'&&a.bal<amt)return toast('Not enough balance in '+a.name+' ('+P(a.bal)+').');
+ addTx({type:'exp',amt,acc:a?a.id:v('lw'+id),cat:'Loan: '+l.name,note:(amt<lamt(l)-0.005?'Partial payment for ':'Payment for ')+l.due});
+ l.paid=Math.round((l.paid+amt)*100)/100;
+ if(l.months){l.cnt=l.paid>=l.total-0.005?l.months:Math.min(l.months,Math.floor(l.paid/l.monthly+1e-9));if(l.cnt<l.months)l.due=addMonths(l.borrowed,l.cnt+1)}
+ else if(l.kind!=='one'&&amt>=Math.min(l.monthly,rem)-0.005)l.due=nextMonth(l.due);
+ save();draw();toast('Payment recorded: '+P(amt))}
 
 function wallets(){
  const tot=S.acc.filter(a=>a.net!==false).reduce((s,a)=>s+a.bal,0),spd=S.acc.filter(a=>a.net!==false).reduce((s,a)=>s+a.bal-(a.maint||0),0);
@@ -255,20 +262,26 @@ async function openCam(){if($('cam'))return;
 function closeCam(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}const d=$('cam');if(d)d.remove()}
 function snap(){const vd=$('cv');if(!vd||!vd.videoWidth)return;const c=document.createElement('canvas');c.width=vd.videoWidth;c.height=vd.videoHeight;c.getContext('2d').drawImage(vd,0,0);
  c.toBlob(b=>{capBlob=b;closeCam();if($('gp'))$('gp').value='';if($('ocrst'))$('ocrst').textContent='Captured. Reading...';readPic()},'image/jpeg',.9)}
-/* ---------- OCR (auto-read ng price tag) ---------- */
+/* ---------- OCR (auto-read price tag) ---------- */
 let tw=null,localT=false;
-function loadTess(){return new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/tesseract.min.js';s.onload=()=>{localT=true;ok()};s.onerror=()=>{const c=document.createElement('script');c.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';c.onload=ok;c.onerror=no;document.head.appendChild(c)};document.head.appendChild(s)})}
-async function readPic(){const f=capBlob||$('gp').files[0],st=$('ocrst');if(!f)return toast('Take a picture first.');st.textContent='Reading the picture...';
+const abs=p=>new URL(p,location.href).href;
+function loadTess(){return new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/tesseract.min.js';s.onload=()=>{localT=true;ok()};s.onerror=()=>{const c=document.createElement('script');c.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';c.onload=ok;c.onerror=()=>no(new Error('reader files not found'));document.head.appendChild(c)};document.head.appendChild(s)})}
+function prep(blob){return new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const s=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||blob),'image/png')};im.onerror=()=>res(blob);im.src=u})}
+async function readPic(){const f=capBlob||($('gp')&&$('gp').files[0]);if(!f)return toast('Take a picture first.');
+ const say=t=>{const e=$('ocrst');if(e)e.textContent=t};say('Reading the picture... (the first time takes longer)');
  try{if(!window.Tesseract)await loadTess();
-  if(!tw)tw=await Tesseract.createWorker('eng',1,localT?{workerPath:'vendor/worker.min.js',corePath:'vendor/core',langPath:'vendor/lang',gzip:true}:{});
-  const r=await tw.recognize(f);parseOcr(r.data.text);st.textContent='Check the result and edit if wrong.'}
- catch(e){console.error(e);st.textContent='Could not read the picture. Please type the name and price.'}}
-function parseOcr(txt){const lines=txt.split('\n').map(s=>s.trim()).filter(Boolean);
- const re=/(₱|P|PHP)?\s*(\d{1,3}(?:,\d{3})+|\d+)[.,](\d{2})\b/gi;let m,best=null,first=null;
- while((m=re.exec(txt))){const val=parseFloat(m[2].replace(/,/g,'')+'.'+m[3]);if(!first)first=val;if(m[1]&&!best)best=val}
- const price=best||first;
- const nm=lines.filter(l=>/[A-Za-z]{3,}/.test(l)&&(l.replace(/[^A-Za-z]/g,'').length>=l.length*.5)).sort((a,b)=>b.length-a.length)[0];
- if(nm)$('gn').value=nm.replace(/[^\w\s&'\-.%]/g,'').trim();if(price)$('gpr').value=price;fillPrice()}
+  if(!tw){const o={logger:m=>{if(m.status==='recognizing text')say('Reading... '+Math.round(m.progress*100)+'%')}};if(localT)Object.assign(o,{workerPath:abs('vendor/worker.min.js'),corePath:abs('vendor/core'),langPath:abs('vendor/lang'),gzip:true,workerBlobURL:false});tw=await Tesseract.createWorker('eng',1,o);await tw.setParameters({tessedit_pageseg_mode:'11'})}
+  const r=await tw.recognize(await prep(f)),it=parseOcr(r.data);
+  if(it.name&&$('gn'))$('gn').value=it.name;if(it.price&&$('gpr'))$('gpr').value=it.price;
+  if(it.name&&it.price){say('Read: '+it.name+' · '+P(it.price));await pushItem(it.name,it.price,1,f);capBlob=null;toast('Added: '+it.name+' '+P(it.price)+'. Tap Edit in the cart if it is wrong.')}
+  else say(it.name||it.price?'Could not read everything. Complete the missing field, then tap Add to cart.':'Nothing readable found. Try again closer to the price tag, or type it.')}
+ catch(e){console.error(e);tw=null;say('Reader error: '+((e&&e.message)||e)+'. Please type the name and price.')}}
+function parseOcr(d){const num=t=>{const m=String(t).replace(/[,\s]/g,'').match(/(\d+)(?:\.(\d{1,2}))?$/);return m?parseFloat(m[1]+(m[2]?'.'+m[2]:'')):0};
+ const words=(d.words||[]).filter(w=>w.confidence>40&&/\d/.test(w.text)&&!/[A-Za-z]{2,}/.test(w.text));let price=0,best=0;
+ words.forEach(w=>{const x=num(w.text),h=w.bbox.y1-w.bbox.y0;if(x>=1&&x<100000&&h>best){best=h;price=x}});
+ if(!price){const m=(d.text||'').match(/(?:₱|PHP|Php|P)\s*(\d[\d,]*(?:\.\d{1,2})?)/);if(m)price=num(m[1]);else{const m2=(d.text||'').match(/(\d{1,5}[.,]\d{2})\b/);if(m2)price=num(m2[1].replace(',','.'))}}
+ const L=(d.lines||[]).map(l=>l.text.trim()).filter(t=>{const a=t.replace(/[^A-Za-z]/g,'').length;return a>=4&&a>=t.length*.6&&t.length<=45});
+ const name=(L.sort((a,b)=>b.length-a.length)[0]||'').replace(/[^\w\s&'\-.%]/g,'').replace(/\s+/g,' ').trim();return{name,price}}
 /* ---------- Local notifications (mobile app, even when closed) ---------- */
 let stm;
 function schedNotifs(){clearTimeout(stm);stm=setTimeout(async()=>{const L=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;if(!L)return;
