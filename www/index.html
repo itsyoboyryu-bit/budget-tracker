@@ -30,11 +30,16 @@ nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:12px 
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}.tile{background:var(--bg);color:var(--ink);padding:10px 4px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);width:auto}.tile.on{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri)}
 .bdg{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;flex:none}
 details summary{cursor:pointer;padding:6px 0}
+a{color:var(--pri)}
 </style></head><body>
 <div id="toast"></div><div id="app"></div>
 <nav id="nav"></nav>
 <script>
-const KEY='ipon_tracker_v1';
+const LEGACY='ipon_tracker_v1',UK='ipon_users';
+function users(){try{return JSON.parse(localStorage.getItem(UK))||[]}catch(e){return[]}}
+let USER=sessionStorage.getItem('ipon_active')||'';
+if(USER&&!users().some(u=>u.u.toLowerCase()===USER.toLowerCase())){USER='';sessionStorage.removeItem('ipon_active')}
+let KEY=USER?'ipon_tracker_u_'+USER.toLowerCase():'ipon_none';
 const P=n=>'₱'+Number(n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -46,7 +51,7 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 S=S||{acc:[{id:'a1',name:'Cash',bal:0}],tx:[],budget:0,stores:['SM','Puregold','Robinsons','7-Eleven','Mercury Drug'],trip:null,trips:[],prices:{},loans:[],rec:[]};
 let tab='home',month=ym(today()),stored=true,unlocked=false;S.goals=S.goals||[];S.debts=S.debts||[];S.cb=S.cb||{};S.list=S.list||[];S.pin=S.pin||'';
-function save(){schedNotifs();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){if(stored){stored=false;toast('Browser storage is full. Export a backup or remove some photos.')}}}
+function save(){if(!USER)return;schedNotifs();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){if(stored){stored=false;toast('Browser storage is full. Export a backup or remove some photos.')}}}
 function toast(m){const t=document.getElementById('toast'),d=document.createElement('div');d.textContent=m;t.appendChild(d);setTimeout(()=>d.remove(),6000);
  try{if('Notification' in window&&Notification.permission==='granted')new Notification('Budget Tracker',{body:m})}catch(e){}}
 const accName=id=>(S.acc.find(a=>a.id===id)||{name:'(deleted)'}).name;
@@ -84,14 +89,19 @@ function home(){
 <div class="mut" style="margin-top:6px">${left>=0?'Left over / saved':'Shortfall'} this month</div><div class="big ${left>=0?'pos':'neg'}">${P(left)}</div>
 ${S.budget?`<div class="bar ${pct>=100?'x':pct>=80?'w':''}"><i style="width:${pct}%"></i></div><div class="mut">${P(exp)} / ${P(S.budget)} budget (${pct.toFixed(0)}%)</div>`:''}
 <div class="row" style="margin-top:8px"><input id="bud" type="number" placeholder="Monthly budget" value="${S.budget||''}"><button class="g" onclick="S.budget=n('bud');save();draw()">Set budget</button></div></div>
-<div class="card"><h2>Add transaction</h2><div class="row"><select id="tt"><option value="exp">Expense</option><option value="inc">Income</option></select><input id="ta" type="number" placeholder="Amount"></div>
+<div class="card"><h2>Add transaction</h2><div class="row"><select id="tt" onchange="ttc()"><option value="exp">Expense</option><option value="inc">Income</option></select><input id="ti" placeholder="Item (e.g. calamares)"></div>
+<div class="row"><div id="tqd"><label>Quantity</label><input id="tq" type="number" min="0" step="any" value="1" oninput="tp()"></div><div id="tmd"><label>The amount you enter is</label><select id="tm" onchange="tp()"><option value="total">Total paid</option><option value="each">Price per piece</option></select></div><div><label>Amount</label><input id="ta" type="number" step="0.01" placeholder="Amount" oninput="tp()"></div></div>
+<div id="tprev" class="mut" style="margin:6px 0"></div>
 <div class="row"><input id="tc" placeholder="Category (food, bills...)" list="cl"><select id="tw">${accOpts()}</select></div>
 <datalist id="cl"><option>Food</option><option>Bills</option><option>Transport</option><option>Health</option><option>Entertainment</option><option>Salary</option><option>Savings</option></datalist>
 <div class="row"><input id="tn" placeholder="Note (optional)"><input id="td" type="date" value="${today()}"></div>
 <button style="margin-top:8px" onclick="addT()">Save</button></div>
 <div class="card"><h2>Spending by category</h2>${Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([c,a])=>`<div>${esc(c)} <span class="mut">${P(a)}</span><div class="bar"><i style="width:${a/exp*100}%"></i></div></div>`).join(''):'<div class="mut">No expenses this month yet.</div>'}</div>
-${extras(tx,exp)}<div class="card"><h2>History (${tx.length})</h2>${tx.length?tx.map(t=>`<div class="li"><div>${esc(t.cat||'—')}<div class="mut">${t.date} ${t.time||''} · ${esc(accName(t.acc))}${t.note?' · '+esc(t.note):''}</div></div><div class="right ${t.type==='inc'?'pos':'neg'}">${t.type==='inc'?'+':'−'}${P(t.amt)}<br><button class="d" onclick="delTx('${t.id}')">Delete</button></div></div>`).join(''):'<div class="mut">No records yet.</div>'}</div>`}
-function addT(){const amt=n('ta');if(!amt)return toast('Enter an amount.');addTx({type:v('tt'),amt,acc:v('tw'),cat:v('tc')||'Other',note:v('tn'),date:v('td')||today()});save();draw()}
+${extras(tx,exp)}<div class="card"><h2>History (${tx.length})</h2>${tx.length?tx.map(t=>`<div class="li"><div>${esc(t.item||t.cat||'—')}${t.item?` <span class="mut">(${esc(t.cat||'')})</span>`:''}<div class="mut">${t.qty>1?t.qty+' × '+P(t.unit)+' each = '+P(t.amt)+' · ':''}${t.date} ${t.time||''} · ${esc(accName(t.acc))}${t.note?' · '+esc(t.note):''}</div></div><div class="right ${t.type==='inc'?'pos':'neg'}">${t.type==='inc'?'+':'−'}${P(t.amt)}<br><button class="d" onclick="delTx('${t.id}')">Delete</button></div></div>`).join(''):'<div class="mut">No records yet.</div>'}</div>`}
+function ttc(){const inc=v('tt')==='inc';['ti','tqd','tmd'].forEach(i=>{const e=$(i);if(e)e.style.display=inc?'none':''});tp()}
+function calcQ(){if(v('tt')==='inc'){const a=n('ta');return{q:1,total:a,unit:a}}const q=Math.max(0,parseFloat(v('tq'))||1)||1,a=n('ta'),each=v('tm')==='each';return{q,total:each?a*q:a,unit:each?a:a/q}}
+function tp(){const c=calcQ(),e=$('tprev');if(!e)return;if(v('tt')==='inc'){e.textContent='';return}e.textContent=n('ta')?(c.q>1?c.q+' pcs: '+P(c.unit)+' each = '+P(c.total)+' total':'Total: '+P(c.total)):''}
+function addT(){const c=calcQ();if(!(c.total>0))return toast('Enter an amount.');const r2=x=>Math.round(x*100)/100;addTx({type:v('tt'),amt:r2(c.total),acc:v('tw'),cat:v('tc')||'Other',item:v('tt')==='inc'?'':v('ti').trim(),qty:c.q,unit:r2(c.unit),note:v('tn'),date:v('td')||today()});save();draw()}
 function delTx(id){const t=S.tx.find(x=>x.id===id),a=S.acc.find(x=>x.id===t.acc);if(a)a.bal+=t.type==='inc'?-t.amt:t.amt;S.tx=S.tx.filter(x=>x.id!==id);save();draw()}
 
 function grocery(){
@@ -163,7 +173,9 @@ ${Object.entries(S.acc.reduce((m,a,i)=>{(m[a.group||'Accounts']=m[a.group||'Acco
 <label>Or repeat on days of the week</label><div class="chips" id="rwdc">${rWdHtml()}</div>
 <button style="margin-top:10px" onclick="addRec()">Add</button>
 ${S.rec.map(r=>`<div class="li"><div>${esc(r.name)}<div class="mut">${r.type==='inc'?'Salary':'Expense'} · ${recText(r)} · ${esc(accName(r.acc))}</div></div><div class="right">${P(r.amt)}<br><button class="d" onclick="delRec('${r.id}')">Remove</button></div></div>`).join('')}</div>
-<div class="card"><h2>PIN lock</h2><div class='row'><input id='pn' type='password' inputmode='numeric' placeholder='${S.pin?'New PIN':'4-6 digit PIN'}'><button class='g' onclick='setPin()'>Save</button>${S.pin?`<button class='d' onclick='rmPin()'>Remove</button>`:''}</div></div><div class="card"><h2>Backup</h2><div class="row"><button class="g" onclick="exp()">Export file</button><button class="g" onclick="$('imp').click()">Import file</button></div><div class="row" style="margin-top:8px"><button class="g" onclick="copyBk()">Copy backup text</button><button class="g" onclick="$('bkw').style.display=''">Restore from text</button></div><div id="bkw" style="display:none"><textarea id="bk" rows="4" style="width:100%;margin-top:8px" placeholder="Paste backup text here"></textarea><button style="margin-top:6px" onclick="restoreBk()">Restore</button></div><input type="file" id="imp" hidden onchange="imp(this)">
+<div class="card"><h2>My account</h2><div class="mut">Logged in as <b>${esc(USER)}</b>. Your data is saved under this account on this phone.</div><label>Current password</label><input id="cp0" type="password"><label>New password</label><input id="cp1" type="password"><label>Confirm new password</label><input id="cp2" type="password"><div class="row" style="margin-top:8px"><button class="g" onclick="changePw()">Change password</button><button class="d" onclick="logout()">Log out</button></div></div>
+<div class="card"><h2>Security</h2><label>Ask me to log in again when I leave the app</label><select id="lk2" onchange="setLock(this.value)">${[['0','Right away'],['30','After 30 seconds'],['300','After 5 minutes'],['-1','Never']].map(o=>`<option value="${o[0]}" ${String(lockAfter())===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select><div class="mut">"Right away" can ask you to log in again after sharing a backup or picking a file.</div>
+<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="bioT" type="checkbox" style="width:auto" ${localStorage.getItem(bioKey(USER))==='1'?'checked':''} onchange="toggleBio(this)"> Unlock with fingerprint / face</label><div class="mut">Uses the fingerprint or face unlock already set up on your phone. Works in the installed app only.</div></div><div class="card"><h2>Backup</h2><div class="row"><button class="g" onclick="exp()">Export file</button><button class="g" onclick="$('imp').click()">Import file</button></div><div class="row" style="margin-top:8px"><button class="g" onclick="copyBk()">Copy backup text</button><button class="g" onclick="$('bkw').style.display=''">Restore from text</button></div><div id="bkw" style="display:none"><textarea id="bk" rows="4" style="width:100%;margin-top:8px" placeholder="Paste backup text here"></textarea><button style="margin-top:6px" onclick="restoreBk()">Restore</button></div><input type="file" id="imp" hidden onchange="imp(this)">
 <button class="g" style="margin-top:8px" onclick="Notification.requestPermission().then(()=>toast('Notification permission set.'))">Turn on notifications</button></div>`}
 function addAcc(){if(!v('wn'))return;S.acc.push({id:uid(),name:v('wn'),bal:n('wb')});save();draw()}
 function delAcc(id){if(S.acc.length<2)return toast('You need at least one account.');if(confirm('Delete this account?')){S.acc=S.acc.filter(a=>a.id!==id);closeOv();save();draw()}}
@@ -181,7 +193,7 @@ function addRec(){const wd=recSel[1].size>0,sel=[...recSel[wd?1:0]].sort((a,b)=>
  S.rec.push({id:uid(),name:v('rn'),amt:n('ra'),acc:v('rw'),type:v('rk'),mode:wd?'weekdays':'days',days:wd?[]:sel,wd:wd?sel:[],lastRun:addD(today(),-1)});recSel=[new Set(),new Set()];save();autoJobs();draw()}
 function recText(r){if(r.mode==='weekdays'){const w=r.wd||[],N=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];return w.length===7?'Every day':w.join()==='1,2,3,4,5,6'?'Every Mon to Sat':w.join()==='1,2,3,4,5'?'Every Mon to Fri':'Every '+w.map(i=>N[i]).join(', ')}return 'Monthly on day '+(r.days||[r.day]).join(' & ')}
 function delRec(id){S.rec=S.rec.filter(x=>x.id!==id);save();draw()}
-async function exp(){const name='budget-backup-'+today()+'.json',data=JSON.stringify(S),C=window.Capacitor&&Capacitor.Plugins;
+async function exp(){holdLock();const name='budget-backup-'+today()+'.json',data=JSON.stringify(S),C=window.Capacitor&&Capacitor.Plugins;
  if(C&&C.Filesystem&&C.Share){try{const r=await C.Filesystem.writeFile({path:name,data,directory:'CACHE',encoding:'utf8'});await C.Share.share({title:'Budget Tracker backup',url:r.uri,dialogTitle:'Save or send your backup'});return}catch(e){toast('Export failed. Use Copy backup text instead.');return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('Backup downloaded.')}
 async function copyBk(){const t=JSON.stringify(S);try{await navigator.clipboard.writeText(t);toast('Backup copied. Paste it into a note or message to yourself.')}catch(e){$('bkw').style.display='';$('bk').value=t;$('bk').select();toast('Copy the text from the box.')}}
@@ -252,21 +264,66 @@ function accStats(i){const a=S.acc[i],m=ym(today()),tx=S.tx.filter(t=>t.acc===a.
  $('accp').innerHTML=`<div class='card'><h2>Statistics (this month)</h2><div class='row'><div><div class='mut'>Income</div><b class='pos'>${P(inc)}</b></div><div><div class='mut'>Expenses</div><b class='neg'>${P(out)}</b></div><div><div class='mut'>Net in</div><b>${P(inc-out)}</b></div></div><h2 style='margin-top:10px'>Expense distribution</h2>${dist('exp')}<h2 style='margin-top:10px'>Income distribution</h2>${dist('inc')}<h2 style='margin-top:10px'>Rest of month (expected)</h2><div class='row'><div><div class='mut'>Expected in</div><b class='pos'>+${P(ein)}</b></div><div><div class='mut'>Expected out</div><b class='neg'>-${P(eout)}</b></div></div></div>`}
 function accQR(i){const a=S.acc[i];$('accp').innerHTML=`<div class='card'><h2>QR code</h2>${a.qr?`<img src='${a.qr}' style='max-width:100%;border-radius:10px;background:#fff' alt='QR'>`:`<div class='mut'>No QR code yet. Add an image from your gallery to show it here.</div>`}<input type='file' accept='image/*' style='margin-top:8px' onchange='upQR(${i},this)'>${a.qr?`<button class='d' onclick='S.acc[${i}].qr="";save();accQR(${i})'>Remove QR</button>`:''}</div>`}
 function upQR(i,el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,900/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);S.acc[i].qr=c.toDataURL('image/jpeg',.85);save();accQR(i)};im.src=r.result};r.readAsDataURL(f)}
+async function hashPw(pw,salt){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt+':'+pw));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;const s=salt+':'+pw;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return'x'+(h>>>0).toString(16)}}
+let authMode='in',bioTried=false,hiddenAt=0,noLockUntil=0;
+const bio=()=>{const C=window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.BiometricPlugin};
+const bioKey=u=>'ipon_bio_'+String(u).toLowerCase();
+const lockAfter=()=>{const s=localStorage.getItem('ipon_lock_after');return s===null?0:parseInt(s)};
+function holdLock(){noLockUntil=Date.now()+120000}
+async function bioOk(){const B=bio();if(!B)return false;try{return !!(await B.available()).available}catch(e){return false}}
+async function bioAsk(title){const B=bio();if(!B)return false;try{holdLock();const r=await B.verify({title:title||'Unlock Budget Tracker',cancel:'Use password'});return !!r.success}catch(e){return false}}
+function enter(u){sessionStorage.setItem('ipon_active',u);localStorage.setItem('ipon_last',u);location.reload()}
+async function bioLogin(){const last=localStorage.getItem('ipon_last');if(!last)return;if(await bioAsk('Unlock Budget Tracker')){const x=users().find(y=>y.u.toLowerCase()===last.toLowerCase());if(x)enter(x.u)}}
+async function showAuth(){$('nav').innerHTML='';const last=localStorage.getItem('ipon_last'),up=authMode==='up',legacy=localStorage.getItem(LEGACY)&&!localStorage.getItem('ipon_legacy_claimed'),canBio=!!last&&localStorage.getItem(bioKey(last))==='1'&&await bioOk();
+ $('app').innerHTML=`<div class="card" style="margin-top:40px"><h1>Budget Tracker</h1>${canBio&&!up?`<button style="width:100%;margin-bottom:8px" onclick="bioLogin()">Unlock with fingerprint / face (${esc(last)})</button><div class="mut" style="text-align:center;margin-bottom:8px">or log in with your password</div>`:''}<h2>${up?'Create new account':'Log in'}</h2>${up&&legacy?'<div class="mut" style="margin:6px 0">Existing data was found on this phone. The first account you create will keep it.</div>':''}
+ <label>Username</label><input id="au" autocomplete="username" autocapitalize="none" placeholder="Username" value="${up?'':esc(last||'')}"><label>Password</label><input id="ap" type="password" placeholder="${up?'At least 6 characters':'Password'}">${up?'<label>Confirm password</label><input id="ap2" type="password" placeholder="Type the password again">':''}
+ <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto" onchange="['ap','ap2'].forEach(i=>{const e=$(i);if(e)e.type=this.checked?'text':'password'})"> Show password</label>
+ <button style="margin-top:10px;width:100%" onclick="${up?'doSignup()':'doLogin()'}">${up?'Create account':'Log in'}</button>
+ ${up?'<button class="g" style="margin-top:8px;width:100%" onclick="authMode=\'in\';showAuth()">Back to log in</button>':'<div class="mut" style="text-align:center;margin:16px 0 6px">New here? No account yet?</div><button class="g" style="width:100%" onclick="authMode=\'up\';showAuth()">Create new account</button>'}
+ <div class="mut" style="margin-top:10px">Accounts and data are stored on this phone only. If you forget your password, the data cannot be recovered unless you have a backup.</div></div>`;
+ if(canBio&&!up&&!bioTried){bioTried=true;setTimeout(bioLogin,300)}}
+async function doSignup(){const u=v('au').trim(),p=v('ap');if(!/^[A-Za-z0-9._-]{3,30}$/.test(u))return toast('Username: 3-30 letters, numbers, dots, dashes or underscores.');if(p.length<6)return toast('Password must be at least 6 characters.');if(p!==v('ap2'))return toast('Passwords do not match.');
+ const L=users();if(L.some(x=>x.u.toLowerCase()===u.toLowerCase()))return toast('That username is already taken.');
+ const salt=uid()+uid();L.push({u,salt,h:await hashPw(p,salt)});localStorage.setItem(UK,JSON.stringify(L));
+ const lg=localStorage.getItem(LEGACY);if(lg&&!localStorage.getItem('ipon_legacy_claimed')){localStorage.setItem('ipon_tracker_u_'+u.toLowerCase(),lg);localStorage.setItem('ipon_legacy_claimed','1')}
+ enter(u)}
+async function doLogin(){const u=v('au').trim(),p=v('ap'),L=users();if(!L.length)return toast('No account yet. Tap "Create new account" below.');const x=L.find(y=>y.u.toLowerCase()===u.toLowerCase());if(!x||await hashPw(p,x.salt)!==x.h)return toast('Wrong username or password.');enter(x.u)}
+function logout(){if(!confirm('Log out?'))return;sessionStorage.removeItem('ipon_active');localStorage.removeItem('ipon_last');location.reload()}
+function lockApp(){sessionStorage.removeItem('ipon_active');location.reload()}
+document.addEventListener('click',e=>{if(e.target&&e.target.type==='file')holdLock()},true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now()}else if(USER&&hiddenAt){const la=lockAfter(),away=(Date.now()-hiddenAt)/1000;hiddenAt=0;if(la>=0&&away>=la&&Date.now()>noLockUntil)lockApp()}});
+async function toggleBio(el){if(!el.checked){localStorage.removeItem(bioKey(USER));return toast('Fingerprint / face unlock is off.')}
+ if(!(await bioOk())){el.checked=false;return toast('Fingerprint / face unlock is not available. Set it up in your phone settings first. It only works in the installed app.')}
+ if(await bioAsk('Confirm to turn on')){localStorage.setItem(bioKey(USER),'1');localStorage.setItem('ipon_last',USER);toast('Fingerprint / face unlock is on.')}else{el.checked=false;toast('Not confirmed.')}}
+function setLock(val){localStorage.setItem('ipon_lock_after',val)}
+const userBar=()=>`<div class="mut" style="text-align:right;margin-bottom:4px">${esc(USER)} · <a href="#" onclick="logout();return false">Log out</a></div>`;
+async function changePw(){const L=users(),x=L.find(y=>y.u.toLowerCase()===USER.toLowerCase());if(!x||await hashPw(v('cp0'),x.salt)!==x.h)return toast('Current password is wrong.');if(v('cp1').length<6)return toast('New password must be at least 6 characters.');if(v('cp1')!==v('cp2'))return toast('New passwords do not match.');x.salt=uid()+uid();x.h=await hashPw(v('cp1'),x.salt);localStorage.setItem(UK,JSON.stringify(L));toast('Password changed.');['cp0','cp1','cp2'].forEach(i=>{$(i).value=''})}
 const tabs=[['home','Home'],['grocery','Grocery'],['loans','Loans'],['goals','Savings'],['wallets','Wallets']];
-function draw(){if(S.pin&&!unlocked){$('nav').innerHTML='';$('app').innerHTML=lockView();return}$('app').innerHTML={home,grocery,loans,goals,wallets}[tab]();if(tab==='grocery'&&S.trip)setTimeout(warm,1000);
+function draw(){$('app').innerHTML=userBar()+{home,grocery,loans,goals,wallets}[tab]();if(tab==='grocery'&&S.trip)setTimeout(warm,1000);
  $('nav').innerHTML=tabs.map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';draw();scrollTo(0,0)">${l}</button>`).join('')}
 
 /* ---------- Live camera ---------- */
-let capBlob=null,camStream=null;
-async function openCam(){if($('cam'))return;warm();
+let capBlob=null,camStream=null,camTrack=null,camBusy=false,torchOn=false;
+async function openCam(){if($('cam'))return;warm();holdLock();
  const d=document.createElement('div');d.id='cam';d.style.cssText='position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column';
- d.innerHTML="<video id='cv' autoplay playsinline muted style='flex:1;min-height:0;width:100%;object-fit:cover'></video><div style='padding:12px;display:flex;gap:10px;justify-content:center;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))'><button onclick='closeCam()' style='background:#333'>Close</button><button onclick='snap()' style='font-size:18px;padding:12px 28px'>Capture</button></div>";
+ d.innerHTML="<div id='camBox' style='position:relative;flex:1;min-height:0;overflow:hidden'><video id='cv' autoplay playsinline muted style='position:absolute;inset:0;width:100%;height:100%;object-fit:cover'></video><div style='position:absolute;left:7%;width:86%;top:30%;height:36%;border:3px solid #f2c14e;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)'></div><div id='camMsg' style='position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));color:#fff;background:rgba(0,0,0,.6);padding:8px 10px;border-radius:10px;font-size:14px'>Fit ONE price tag inside the frame, then tap Capture.</div></div><div style='padding:12px;display:flex;gap:10px;justify-content:center;align-items:center;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))'><button onclick='closeCam()' style='background:#333'>Done</button><button id='camBtn' onclick='snap()' style='font-size:18px;padding:12px 28px'>Capture</button><button id='torchBtn' onclick='torch()' style='background:#333;display:none'>Light</button></div>";
  document.body.appendChild(d);
- try{camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}},audio:false});$('cv').srcObject=camStream}
+ try{camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});$('cv').srcObject=camStream;
+  camTrack=camStream.getVideoTracks()[0];const cap=(camTrack.getCapabilities&&camTrack.getCapabilities())||{};
+  if(cap.focusMode&&cap.focusMode.includes('continuous'))camTrack.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+  if(cap.torch)$('torchBtn').style.display=''}
  catch(e){closeCam();toast('Could not open the camera. Allow camera permission or choose from your gallery.')}}
-function closeCam(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}const d=$('cam');if(d)d.remove()}
-function snap(){const vd=$('cv');if(!vd||!vd.videoWidth)return;const c=document.createElement('canvas');c.width=vd.videoWidth;c.height=vd.videoHeight;c.getContext('2d').drawImage(vd,0,0);
- c.toBlob(b=>{capBlob=b;closeCam();if($('gp'))$('gp').value='';if($('ocrst'))$('ocrst').textContent='Captured. Reading...';readPic()},'image/jpeg',.9)}
+function closeCam(){if(camStream){camStream.getTracks().forEach(t=>t.stop());camStream=null}camTrack=null;torchOn=false;camBusy=false;const d=$('cam');if(d)d.remove()}
+function torch(){torchOn=!torchOn;if(camTrack)camTrack.applyConstraints({advanced:[{torch:torchOn}]}).catch(()=>{})}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function cropRect(cw,ch,vw,vh){const s=Math.max(cw/vw,ch/vh),ox=(cw-vw*s)/2,oy=(ch-vh*s)/2,gx=cw*.07,gy=ch*.30,gw=cw*.86,gh=ch*.36,sx=Math.max(0,(gx-ox)/s),sy=Math.max(0,(gy-oy)/s);return{sx,sy,sw:Math.min(vw-sx,gw/s),sh:Math.min(vh-sy,gh/s)}}
+function sharp(c){const w=320,h=Math.max(3,Math.round(c.height*w/c.width)),t=document.createElement('canvas');t.width=w;t.height=h;const x=t.getContext('2d');x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;let s=0,n=0;for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=l*l;n++}return s/n}
+function grabCrop(){const vd=$('cv'),box=$('camBox');if(!vd||!vd.videoWidth||!box)return null;const r=cropRect(box.clientWidth,box.clientHeight,vd.videoWidth,vd.videoHeight),k=Math.min(1,1600/Math.max(r.sw,r.sh)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(r.sw*k));c.height=Math.max(1,Math.round(r.sh*k));c.getContext('2d').drawImage(vd,r.sx,r.sy,r.sw,r.sh,0,0,c.width,c.height);return c}
+async function snap(){if(camBusy)return;camBusy=true;const btn=$('camBtn');if(btn)btn.disabled=true;const msg=t=>{const e=$('camMsg');if(e)e.textContent=t};msg('Hold steady...');
+ let best=null,bs=-1;for(let i=0;i<3;i++){const c=grabCrop();if(!c)break;const sc=sharp(c);if(sc>bs){bs=sc;best=c}if(i<2)await sleep(90)}
+ if(!best){camBusy=false;if(btn)btn.disabled=false;return msg('Camera is not ready yet. Try again.')}
+ capBlob=await new Promise(r=>best.toBlob(r,'image/jpeg',.9));
+ try{await readPic()}finally{camBusy=false;const bt=$('camBtn');if(bt)bt.disabled=false}}
 /* ---------- OCR (auto-read price tag) ---------- */
 let tw=null,localT=false;
 const abs=p=>new URL(p,location.href).href;
@@ -283,14 +340,14 @@ function getTw(){if(tw)return Promise.resolve(tw);
  return twp}
 function warm(){if(nativeOcr())return;if(!tw&&!twp)getTw().catch(()=>{})}
 async function readPic(){const f=capBlob||($('gp')&&$('gp').files[0]);if(!f)return toast('Take a picture first.');
- const say=t=>{const e=$('ocrst');if(e)e.textContent=t};say('Reading the picture...');
- try{curSay=say;let d=null;const N=nativeOcr();
+ const say=t=>{['ocrst','camMsg'].forEach(i=>{const e=$(i);if(e)e.textContent=t})};say('Reading...');const t0=Date.now(),N=nativeOcr();
+ try{curSay=say;let d=null;
   if(N){try{const o=await N.recognize({image:await b2d(await prepJ(f))});d={text:o.text||'',lines:o.lines||[],words:(o.words||[]).map(w=>({text:w.text,confidence:100,bbox:{y0:0,y1:w.height}}))}}catch(e){console.error(e);d=null}}
-  if(!d){await getTw();d=(await tw.recognize(await prep(f))).data}
-  const it=parseOcr(d);
+  const fast=!!d;if(!d){await getTw();d=(await tw.recognize(await prep(f))).data}
+  const it=parseOcr(d),sec=((Date.now()-t0)/1000).toFixed(1),tag=' ('+sec+'s, '+(fast?'fast':'basic')+' reader)',saw=(d.text||'').replace(/\s+/g,' ').trim().slice(0,70);
   if(it.name&&$('gn'))$('gn').value=it.name;if(it.price&&$('gpr'))$('gpr').value=it.price;
-  if(it.name&&it.price){say('Read: '+it.name+' · '+P(it.price));await pushItem(it.name,it.price,1,f);capBlob=null;toast('Added: '+it.name+' '+P(it.price)+'. Tap Edit in the cart if it is wrong.')}
-  else say(it.name||it.price?'Could not read everything. Complete the missing field, then tap Add to cart.':'Nothing readable found. Try again closer to the price tag, or type it.')}
+  if(it.name&&it.price){await pushItem(it.name,it.price,1,f);capBlob=null;const T=S.trip,tot=T?T.items.reduce((s,i)=>s+i.price*i.qty,0):0;say('Added: '+it.name+' '+P(it.price)+' · Cart total '+P(tot)+tag+'. Capture the next one.');toast('Added: '+it.name+' '+P(it.price))}
+  else say((it.name||it.price?'Read '+(it.name?'name "'+it.name+'" ':'')+(it.price?'price '+P(it.price)+' ':'')+'but not both. ':'Could not find a name and price. ')+(saw?'I saw: "'+saw+'". ':'')+'Move closer, keep steady, then capture again.'+tag)}
  catch(e){console.error(e);tw=null;twp=null;say('Reader error: '+((e&&e.message)||e)+'. Please type the name and price.')}}
 function parseOcr(d){const num=t=>{const m=String(t).replace(/[,\s]/g,'').match(/(\d+)(?:\.(\d{1,2}))?$/);return m?parseFloat(m[1]+(m[2]?'.'+m[2]:'')):0};
  const words=(d.words||[]).filter(w=>w.confidence>40&&/\d/.test(w.text)&&!/[A-Za-z]{2,}/.test(w.text));let price=0,best=0;
@@ -301,7 +358,7 @@ function parseOcr(d){const num=t=>{const m=String(t).replace(/[,\s]/g,'').match(
 /* ---------- Local notifications (mobile app, even when closed) ---------- */
 let stm;
 function schedNotifs(){clearTimeout(stm);stm=setTimeout(async()=>{const L=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications;if(!L)return;
- try{const p=await L.requestPermissions();if(p.display!=='granted')return;const pend=await L.getPending();if(pend.notifications.length)await L.cancel({notifications:pend.notifications});
+ try{holdLock();const p=await L.requestPermissions();if(p.display!=='granted')return;const pend=await L.getPending();if(pend.notifications.length)await L.cancel({notifications:pend.notifications});
  const out=[];let id=1;const add=(date,title,body)=>{const at=new Date(date+'T09:00:00');if(at>new Date()&&out.length<60)out.push({id:id++,title,body,schedule:{at,allowWhileIdle:true}})};
  const shift=(s,d)=>{const x=new Date(s+'T00:00:00');x.setDate(x.getDate()-d);return iso(x)};
  S.loans.filter(l=>l.paid<l.total).forEach(l=>[3,1,0].forEach(d=>add(shift(l.due,d),'Loan: '+l.name,(d?'Due in '+d+' days':'Due today')+' · '+P(lamt(l)))));
@@ -309,6 +366,5 @@ function schedNotifs(){clearTimeout(stm);stm=setTimeout(async()=>{const L=window
  S.rec.filter(r=>r.mode!=='weekdays').forEach(r=>{for(let k=1;k<=45;k++){const ds=addD(today(),k);if(recHit({mode:'days',days:r.days||[r.day]},ds))add(shift(ds,1),(r.type==='inc'?'Salary tomorrow: ':'Bill tomorrow: ')+r.name,P(r.amt))}});
  if(out.length)await L.schedule({notifications:out})}catch(e){console.error(e)}},600)}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
-schedNotifs();
-autoJobs();draw();
+if(USER){schedNotifs();autoJobs();draw()}else showAuth();
 </script></body></html>
