@@ -29,7 +29,9 @@ jobs:
           ls $PKG
           cp OcrPlugin.java $PKG/OcrPlugin.java
           cp MainActivity.java $PKG/MainActivity.java
+          cp BiometricPlugin.java $PKG/BiometricPlugin.java
           sed -i '/^dependencies {/a implementation "com.google.mlkit:text-recognition:16.0.0"' android/app/build.gradle
+          sed -i '/^dependencies {/a implementation "androidx.biometric:biometric:1.1.0"' android/app/build.gradle
           grep -n "mlkit" android/app/build.gradle
       - name: Use the same signing key and a new version number for every build
         run: |
@@ -39,7 +41,7 @@ jobs:
           grep -n versionCode android/app/build.gradle
       - name: Add camera and notification permissions
         run: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application#' android/app/src/main/AndroidManifest.xml
       - name: App icon
         continue-on-error: true
         run: |
