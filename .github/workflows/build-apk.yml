@@ -20,6 +20,7 @@ jobs:
       - name: Install packages and offline reader files
         run: |
           npm install
+          npm install @capacitor/filesystem@^6.0.0 @capacitor/share@^6.0.0 @capacitor/local-notifications@^6.0.0
           npm run vendor
       - name: Create Android project
         run: npx cap add android
