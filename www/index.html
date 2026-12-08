@@ -106,14 +106,14 @@ function delTx(id){const t=S.tx.find(x=>x.id===id),a=S.acc.find(x=>x.id===t.acc)
 
 function grocery(){
  const T=S.trip;
- if(!T)return `<h1>Grocery</h1>${listCard()}${priceCmp()}<div class="card"><h2>New grocery trip</h2><label>Store</label><select id="gs">${S.stores.map(s=>`<option>${esc(s)}</option>`).join('')}</select>
+ if(!T)return `<h1>Grocery</h1><div class="card"><h2>Already shopped? Scan your receipt</h2><div class="mut">Take a photo or upload your receipt. The items and prices are filled in for you, and you can check and fix them before saving.</div><div class="row" style="margin-top:8px"><button onclick="openCam('receipt')">Scan receipt</button><button class="g" onclick="$('rcg').click()">Upload receipt photo(s)</button></div><input id="rcg" type="file" accept="image/*" multiple hidden onchange="receiptFiles(this)"></div>${listCard()}${priceCmp()}<div class="card"><h2>New grocery trip</h2><label>Store</label><select id="gs">${S.stores.map(s=>`<option>${esc(s)}</option>`).join('')}</select>
 <div class="row"><input id="gns" placeholder="Add another store"><button class="g" onclick="addStore()">Add</button></div>
 <label>Budget for this trip (₱)</label><input id="gb" type="number" placeholder="e.g. 2000"><button style="margin-top:8px" onclick="startTrip()">Start trip</button></div>
-${S.trips.length?`<div class="card"><h2>Past trips</h2>${S.trips.map(t=>`<div class="li"><div><b>${esc(t.store)}</b><div class="mut">${t.date} · ${t.items.length} items · budget ${P(t.budget)}</div>${t.items.map(i=>`<div class="mut">${esc(i.name)} ×${i.qty} = ${P(i.price*i.qty)}</div>`).join('')}</div><div class="right"><b>${P(t.total)}</b></div></div>`).join('')}</div>`:''}`;
+${S.trips.length?`<div class="card"><h2>Past trips</h2>${S.trips.map(t=>`<div class="li"><div><b>${esc(t.store)}</b><div class="mut">${t.date} · ${t.items.length} items${t.receipt?' · from receipt':' · budget '+P(t.budget)}</div>${t.items.map(i=>`<div class="mut">${esc(i.name)} ×${i.qty} = ${P(i.price*i.qty)}</div>`).join('')}</div><div class="right"><b>${P(t.total)}</b></div></div>`).join('')}</div>`:''}`;
  const tot=T.items.reduce((s,i)=>s+i.price*i.qty,0),pct=T.budget?tot/T.budget*100:0;
  return `<h1>${esc(T.store)} <span class="mut">${T.date}</span></h1>
 <div class="card"><div class="big ${pct>100?'neg':''}">${P(tot)}</div><div class="bar ${pct>=100?'x':pct>=80?'w':''}"><i style="width:${Math.min(100,pct)}%"></i></div><div class="mut">Budget ${P(T.budget)} · ${T.budget-tot>=0?'remaining '+P(T.budget-tot):'over by '+P(tot-T.budget)}</div></div>
-${listCard(1)}<div class="card"><h2>Add item</h2><button type="button" style="width:100%" onclick="openCam()">Open camera</button><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" style="width:auto" ${S.autoCam!==false?'checked':''} onchange="S.autoCam=this.checked;save()"> Auto-open camera for each item</label><div id="ocrst" class="mut" style="margin:6px 0">${capBlob?'Photo ready. Check the name and price.':''}</div><label>Or choose a picture from your gallery</label><input type="file" id="gp" accept="image/*" onchange="capBlob=null;readPic()">
+${listCard(1)}<div class="card"><h2>Add item</h2><button type="button" style="width:100%" onclick="openCam()">Open camera</button><label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" style="width:auto" ${S.autoCam!==false?'checked':''} onchange="S.autoCam=this.checked;save()"> Auto-open camera for each item</label><div id="ocrst" class="mut" style="margin:6px 0">${capBlob?'Photo ready. Check the name and price.':''}</div><label>Or choose a picture from your gallery</label><input type="file" id="gp" accept="image/*" multiple onchange="gpFiles(this)">
 <div class="row"><input id="gn" placeholder="Item name" list="il" oninput="fillPrice()"><input id="gpr" type="number" placeholder="Price" step="0.01"><input id="gq" type="number" value="1" min="1" style="max-width:80px"></div>
 <datalist id="il">${Object.keys(S.prices).map(k=>`<option value="${esc(k)}">`).join('')}</datalist><button style="margin-top:8px" onclick="addItem()">Add to cart</button></div>
 <div class="card"><h2>Cart (${T.items.length})</h2>${T.items.length?T.items.map((i,x)=>`<div class="li"><div class="row" style="flex-wrap:nowrap">${i.photo?`<img class="thumb" src="${i.photo}" alt="">`:''}<div>${esc(i.name)}<div class="mut">${P(i.price)} × ${i.qty}</div></div></div><div class="right">${P(i.price*i.qty)}<br><button class="d" onclick="editItem(${x})">Edit</button> <button class="d" onclick="rmItem(${x})">Remove</button></div></div>`).join(''):'<div class="mut">Cart is empty. Take a picture of the price tag.</div>'}</div>
@@ -298,16 +298,62 @@ async function toggleBio(el){if(!el.checked){localStorage.removeItem(bioKey(USER
 function setLock(val){localStorage.setItem('ipon_lock_after',val)}
 const userBar=()=>`<div class="mut" style="text-align:right;margin-bottom:4px">${esc(USER)} · <a href="#" onclick="logout();return false">Log out</a></div>`;
 async function changePw(){const L=users(),x=L.find(y=>y.u.toLowerCase()===USER.toLowerCase());if(!x||await hashPw(v('cp0'),x.salt)!==x.h)return toast('Current password is wrong.');if(v('cp1').length<6)return toast('New password must be at least 6 characters.');if(v('cp1')!==v('cp2'))return toast('New passwords do not match.');x.salt=uid()+uid();x.h=await hashPw(v('cp1'),x.salt);localStorage.setItem(UK,JSON.stringify(L));toast('Password changed.');['cp0','cp1','cp2'].forEach(i=>{$(i).value=''})}
+let RV={items:[],total:0};
+const SKIPR=/\b(total|subtotal|sub-total|cash|change|vat|vatable|tax|amount|due|discount|tender|visa|mastercard|debit|credit|card|gcash|maya|balance|points|thank|receipt|tel|tin|pos|cashier|terminal|ref|invoice|date|time|qty|items?|exempt|zero|rated|senior|pwd|saved|rounding|payment|paid|official|ptu|permit)\b/i;
+const MONEYR=/(\d{1,3}(?:,\d{3})+|\d+)[.,](\d{2})(?!\d)/g;
+const moneyNum=s=>parseFloat(String(s).replace(/,(?=\d{3})/g,'').replace(',','.'));
+function receiptRows(ws){ws=ws.filter(w=>w.text&&w.y1>w.y0).map(w=>({...w,yc:(w.y0+w.y1)/2,h:w.y1-w.y0}));if(!ws.length)return[];const hs=ws.map(w=>w.h).sort((a,b)=>a-b),med=hs[Math.floor(hs.length/2)]||10;ws.sort((a,b)=>a.yc-b.yc);const rows=[];
+ ws.forEach(w=>{const r=rows[rows.length-1];if(r&&Math.abs(w.yc-r.yc)<med*.6){r.w.push(w);r.yc=(r.yc*(r.w.length-1)+w.yc)/r.w.length}else rows.push({yc:w.yc,w:[w]})});
+ return rows.map(r=>r.w.sort((a,b)=>a.x0-b.x0).map(w=>w.text).join(' '))}
+function parseReceipt(rows){const items=[];let total=0;
+ rows.forEach(r=>{const line=r.replace(/\s+/g,' ').trim();if(!line)return;const ms=[...line.matchAll(MONEYR)].map(m=>({v:moneyNum(m[0]),i:m.index}));
+  if(/\btotal\b/i.test(line)&&ms.length){total=ms[ms.length-1].v;return}
+  const q=line.match(/^(\d+(?:\.\d+)?)\s*(?:kg|g|pcs?|pc)?\s*[x@*]\s*(\d[\d,]*[.,]\d{2})\s+(\d[\d,]*[.,]\d{2})/i);
+  if(q&&items.length){const it=items[items.length-1];it.qty=parseFloat(q[1]);it.price=moneyNum(q[2]);return}
+  if(!ms.length||SKIPR.test(line))return;
+  let name=line.slice(0,ms[0].i).replace(/^[\d\s.*#-]+(?=[A-Za-z])/,'').replace(/[^\w\s&'\-.%/()]/g,' ').replace(/\s+/g,' ').trim(),qty=1,price=ms[ms.length-1].v;
+  if(ms.length>=2){const u=ms[0].v,t=ms[ms.length-1].v;if(u>0){const k=Math.round(t/u);if(k>=1&&Math.abs(k*u-t)<0.02){qty=k;price=u}}}
+  const qm=name.match(/(\d+(?:\.\d+)?)\s*[x@*]\s*$/i);if(qm){qty=parseFloat(qm[1]);name=name.replace(/(\d+(?:\.\d+)?)\s*[x@*]\s*$/i,'').trim()}
+  if(name.replace(/[^A-Za-z]/g,'').length<2||!(price>0)||price>=100000)return;items.push({name,qty,price,on:true})});
+ return{items,total}}
+function detectStore(raw){for(const s of S.stores){try{if(new RegExp('\\b'+s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i').test(raw))return s}catch(e){}}return S.stores[0]||'Other'}
+function detectDate(raw){const t=today();let m=raw.match(/(20\d{2})[-\/.](\d{1,2})[-\/.](\d{1,2})/),y,mo,d;
+ if(m){y=+m[1];mo=+m[2];d=+m[3]}else{m=raw.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);if(m){const a=+m[1],b=+m[2];y=+m[3];if(y<100)y+=2000;if(a>12){d=a;mo=b}else{mo=a;d=b}}}
+ if(!y||mo<1||mo>12||d<1||d>31)return t;const s=y+'-'+pad(mo)+'-'+pad(d);return s>t?t:s}
+async function ocrFull(f,psm){const N=nativeOcr();
+ if(N){try{const o=await N.recognize({image:await b2d(await prepJ(f,2200))});return{text:o.text||'',words:(o.words||[]).filter(w=>w.right!=null).map(w=>({text:w.text,x0:w.left,y0:w.top,x1:w.right,y1:w.bottom}))}}catch(e){console.error(e)}}
+ await getTw();await tw.setParameters({tessedit_pageseg_mode:psm||'6'});const r=await tw.recognize(await prep(f,2000));await tw.setParameters({tessedit_pageseg_mode:'11'});
+ return{text:r.data.text||'',words:(r.data.words||[]).filter(w=>w.confidence>30).map(w=>({text:w.text,x0:w.bbox.x0,y0:w.bbox.y0,x1:w.bbox.x1,y1:w.bbox.y1}))}}
+async function readReceipt(files,say){let rows=[],raw='';for(let i=0;i<files.length;i++){say('Reading receipt'+(files.length>1?' ('+(i+1)+'/'+files.length+')':'')+'...');const d=await ocrFull(files[i]);rows=rows.concat(receiptRows(d.words));raw+='\n'+d.text}
+ const R=parseReceipt(rows);R.store=detectStore(raw);R.date=detectDate(raw);return R}
+async function receiptFiles(el){const fs=[...el.files];el.value='';if(!fs.length)return;
+ ov("<h1>Reading receipt...</h1><div id='rmsg' class='mut'>Please wait.</div>");const say=t=>{const e=$('rmsg');if(e)e.textContent=t};
+ try{const R=await readReceipt(fs,say);closeOv();openReceipt(R)}catch(e){closeOv();toast('Could not read the receipt: '+((e&&e.message)||e))}}
+async function gpFiles(el){const fs=[...el.files];el.value='';const T=S.trip,b=T?T.items.length:0;for(const f of fs){capBlob=f;await readPic()}capBlob=null;const a=S.trip?S.trip.items.length-b:0;if(fs.length>1)toast('Added '+a+' of '+fs.length+' pictures.')}
+function openReceipt(R){RV=R;ov(`<h1>Review receipt</h1><div class='mut'>${R.items.length?'Check each line. Uncheck what is not a grocery item and fix any mistakes, then save.':'No items were found. Try a clearer, flatter photo, or add the items below.'}</div>
+ <div class='card'><label>Store</label><select id='rvs'>${S.stores.map(s=>`<option ${s===R.store?'selected':''}>${esc(s)}</option>`).join('')}</select><label>Date</label><input id='rvd' type='date' value='${R.date}'></div>
+ <div class='card' id='rvl'>${rvRows()}</div><button class='g' onclick='rvAdd()'>+ Add a line</button><div id='rvt' class='mut' style='margin:8px 0'></div>
+ <div class='card'><label style='display:flex;gap:8px;align-items:center'><input id='rve' type='checkbox' style='width:auto' checked> Also record this as an expense</label><label>Pay from</label><select id='rva'>${accOpts()}</select></div>
+ <div class='row'><button onclick='rvSave()'>Save to grocery history</button><button class='g' onclick='closeOv()'>Cancel</button></div>`);rvTot()}
+function rvRows(){return RV.items.map((it,i)=>`<div class='li' style='display:block'><div class='row' style='flex-wrap:nowrap'><input id='c${i}' type='checkbox' style='width:auto;flex:none' ${it.on?'checked':''} onchange='rvTot()'><input id='n${i}' value='${esc(it.name)}' placeholder='Item name'></div><div class='row'><div><label>Qty</label><input id='q${i}' type='number' step='any' value='${it.qty}' oninput='rvTot()'></div><div><label>Price each</label><input id='p${i}' type='number' step='0.01' value='${it.price}' oninput='rvTot()'></div></div></div>`).join('')}
+function rvSync(){RV.items.forEach((it,i)=>{const c=$('c'+i);if(!c)return;it.on=c.checked;it.name=$('n'+i).value;it.qty=parseFloat($('q'+i).value)||1;it.price=parseFloat($('p'+i).value)||0})}
+function rvTot(){rvSync();const s=RV.items.filter(x=>x.on).reduce((a,x)=>a+x.qty*x.price,0),e=$('rvt');if(!e)return;e.innerHTML='Items total: <b>'+P(s)+'</b>'+(RV.total?' · Receipt total: <b>'+P(RV.total)+'</b>'+(Math.abs(s-RV.total)>0.5?' <span class="neg">(does not match, check the lines)</span>':' <span class="pos">(matches)</span>'):'')}
+function rvAdd(){rvSync();RV.items.push({name:'',qty:1,price:0,on:true});$('rvl').innerHTML=rvRows();rvTot()}
+function rvSave(){rvSync();const its=RV.items.filter(x=>x.on&&x.name.trim()&&x.price>0).map(x=>({name:x.name.trim(),price:Math.round(x.price*100)/100,qty:x.qty,photo:''}));if(!its.length)return toast('Nothing to save.');
+ const total=Math.round(its.reduce((s,x)=>s+x.price*x.qty,0)*100)/100,store=v('rvs'),date=v('rvd')||today();
+ S.trips.unshift({store,budget:0,date,items:its,total,receipt:true});its.forEach(x=>{S.prices[x.name]=x.price});
+ if($('rve').checked)addTx({type:'exp',amt:total,acc:v('rva'),cat:'Grocery',note:store+' (receipt, '+its.length+' items)',date});
+ save();closeOv();draw();toast('Saved '+its.length+' items from the receipt.')}
 const tabs=[['home','Home'],['grocery','Grocery'],['loans','Loans'],['goals','Savings'],['wallets','Wallets']];
 function draw(){$('app').innerHTML=userBar()+{home,grocery,loans,goals,wallets}[tab]();if(tab==='grocery'&&S.trip)setTimeout(warm,1000);
  $('nav').innerHTML=tabs.map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';draw();scrollTo(0,0)">${l}</button>`).join('')}
 
 /* ---------- Live camera ---------- */
-let capBlob=null,camStream=null,camTrack=null,camBusy=false,torchOn=false;
-async function openCam(){if($('cam'))return;warm();holdLock();
+let capBlob=null,camStream=null,camTrack=null,camBusy=false,torchOn=false,camMode='tag';
+async function openCam(mode){if($('cam'))return;camMode=mode==='receipt'?'receipt':'tag';warm();holdLock();
  const d=document.createElement('div');d.id='cam';d.style.cssText='position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column';
- d.innerHTML="<div id='camBox' style='position:relative;flex:1;min-height:0;overflow:hidden'><video id='cv' autoplay playsinline muted style='position:absolute;inset:0;width:100%;height:100%;object-fit:cover'></video><div style='position:absolute;left:7%;width:86%;top:30%;height:36%;border:3px solid #f2c14e;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)'></div><div id='camMsg' style='position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));color:#fff;background:rgba(0,0,0,.6);padding:8px 10px;border-radius:10px;font-size:14px'>Fit ONE price tag inside the frame, then tap Capture.</div></div><div style='padding:12px;display:flex;gap:10px;justify-content:center;align-items:center;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))'><button onclick='closeCam()' style='background:#333'>Done</button><button id='camBtn' onclick='snap()' style='font-size:18px;padding:12px 28px'>Capture</button><button id='torchBtn' onclick='torch()' style='background:#333;display:none'>Light</button></div>";
- document.body.appendChild(d);
+ d.innerHTML="<div id='camBox' style='position:relative;flex:1;min-height:0;overflow:hidden'><video id='cv' autoplay playsinline muted style='position:absolute;inset:0;width:100%;height:100%;object-fit:cover'></video><div id='camGuide' style='position:absolute;left:7%;width:86%;top:30%;height:36%;border:3px solid #f2c14e;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.45)'></div><div id='camMsg' style='position:absolute;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));color:#fff;background:rgba(0,0,0,.6);padding:8px 10px;border-radius:10px;font-size:14px'>Fit ONE price tag inside the frame, then tap Capture.</div></div><div style='padding:12px;display:flex;gap:10px;justify-content:center;align-items:center;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))'><button onclick='closeCam()' style='background:#333'>Done</button><button id='camBtn' onclick='snap()' style='font-size:18px;padding:12px 28px'>Capture</button><button id='torchBtn' onclick='torch()' style='background:#333;display:none'>Light</button></div>";
+ document.body.appendChild(d);if(camMode==='receipt'){$('camGuide').style.display='none';$('camMsg').textContent='Fit the whole receipt on the screen. Keep it flat and steady, then tap Capture.'}
  try{camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});$('cv').srcObject=camStream;
   camTrack=camStream.getVideoTracks()[0];const cap=(camTrack.getCapabilities&&camTrack.getCapabilities())||{};
   if(cap.focusMode&&cap.focusMode.includes('continuous'))camTrack.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
@@ -318,20 +364,21 @@ function torch(){torchOn=!torchOn;if(camTrack)camTrack.applyConstraints({advance
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function cropRect(cw,ch,vw,vh){const s=Math.max(cw/vw,ch/vh),ox=(cw-vw*s)/2,oy=(ch-vh*s)/2,gx=cw*.07,gy=ch*.30,gw=cw*.86,gh=ch*.36,sx=Math.max(0,(gx-ox)/s),sy=Math.max(0,(gy-oy)/s);return{sx,sy,sw:Math.min(vw-sx,gw/s),sh:Math.min(vh-sy,gh/s)}}
 function sharp(c){const w=320,h=Math.max(3,Math.round(c.height*w/c.width)),t=document.createElement('canvas');t.width=w;t.height=h;const x=t.getContext('2d');x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;let s=0,n=0;for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=y*w+xx,l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=l*l;n++}return s/n}
-function grabCrop(){const vd=$('cv'),box=$('camBox');if(!vd||!vd.videoWidth||!box)return null;const r=cropRect(box.clientWidth,box.clientHeight,vd.videoWidth,vd.videoHeight),k=Math.min(1,1600/Math.max(r.sw,r.sh)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(r.sw*k));c.height=Math.max(1,Math.round(r.sh*k));c.getContext('2d').drawImage(vd,r.sx,r.sy,r.sw,r.sh,0,0,c.width,c.height);return c}
+function grabCrop(full){const vd=$('cv'),box=$('camBox');if(!vd||!vd.videoWidth||!box)return null;const r=full?{sx:0,sy:0,sw:vd.videoWidth,sh:vd.videoHeight}:cropRect(box.clientWidth,box.clientHeight,vd.videoWidth,vd.videoHeight),k=Math.min(1,(full?2200:1600)/Math.max(r.sw,r.sh)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(r.sw*k));c.height=Math.max(1,Math.round(r.sh*k));c.getContext('2d').drawImage(vd,r.sx,r.sy,r.sw,r.sh,0,0,c.width,c.height);return c}
 async function snap(){if(camBusy)return;camBusy=true;const btn=$('camBtn');if(btn)btn.disabled=true;const msg=t=>{const e=$('camMsg');if(e)e.textContent=t};msg('Hold steady...');
- let best=null,bs=-1;for(let i=0;i<3;i++){const c=grabCrop();if(!c)break;const sc=sharp(c);if(sc>bs){bs=sc;best=c}if(i<2)await sleep(90)}
+ let best=null,bs=-1;for(let i=0;i<3;i++){const c=grabCrop(camMode==='receipt');if(!c)break;const sc=sharp(c);if(sc>bs){bs=sc;best=c}if(i<2)await sleep(90)}
  if(!best){camBusy=false;if(btn)btn.disabled=false;return msg('Camera is not ready yet. Try again.')}
- capBlob=await new Promise(r=>best.toBlob(r,'image/jpeg',.9));
- try{await readPic()}finally{camBusy=false;const bt=$('camBtn');if(bt)bt.disabled=false}}
+ const blob=await new Promise(r=>best.toBlob(r,'image/jpeg',.9));
+ if(camMode==='receipt'){try{const R=await readReceipt([blob],msg);closeCam();openReceipt(R)}catch(e){msg('Could not read the receipt: '+((e&&e.message)||e));camBusy=false;const bt=$('camBtn');if(bt)bt.disabled=false}return}
+ capBlob=blob;try{await readPic()}finally{camBusy=false;const bt=$('camBtn');if(bt)bt.disabled=false}}
 /* ---------- OCR (auto-read price tag) ---------- */
 let tw=null,localT=false;
 const abs=p=>new URL(p,location.href).href;
 function loadTess(){return new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/tesseract.min.js';s.onload=()=>{localT=true;ok()};s.onerror=()=>{const c=document.createElement('script');c.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';c.onload=ok;c.onerror=()=>no(new Error('reader files not found'));document.head.appendChild(c)};document.head.appendChild(s)})}
-function prep(blob){return new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const s=Math.min(1,1100/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||blob),'image/png')};im.onerror=()=>res(blob);im.src=u})}
+function prep(blob,mx){return new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const s=Math.min(1,(mx||1100)/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.4)';x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||blob),'image/png')};im.onerror=()=>res(blob);im.src=u})}
 const nativeOcr=()=>{const C=window.Capacitor;return C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.OcrPlugin};
 const b2d=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
-function prepJ(blob){return new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const s=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||blob),'image/jpeg',.85)};im.onerror=()=>res(blob);im.src=u})}
+function prepJ(blob,mx){return new Promise(res=>{const u=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const s=Math.min(1,(mx||1280)/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||blob),'image/jpeg',.85)};im.onerror=()=>res(blob);im.src=u})}
 let twp=null,curSay=null;
 function getTw(){if(tw)return Promise.resolve(tw);
  if(!twp)twp=(async()=>{if(!window.Tesseract)await loadTess();const o={logger:m=>{if(m.status==='recognizing text'&&curSay)curSay('Reading... '+Math.round(m.progress*100)+'%')}};
