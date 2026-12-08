@@ -52,12 +52,14 @@ public class OcrPlugin extends Plugin {
                             JSObject lo = new JSObject();
                             lo.put("text", l.getText());
                             lo.put("height", r != null ? r.height() : 0);
+                            if (r != null) { lo.put("left", r.left); lo.put("top", r.top); lo.put("right", r.right); lo.put("bottom", r.bottom); }
                             lines.put(lo);
                             for (Text.Element e : l.getElements()) {
                                 Rect er = e.getBoundingBox();
                                 JSObject eo = new JSObject();
                                 eo.put("text", e.getText());
                                 eo.put("height", er != null ? er.height() : 0);
+                                if (er != null) { eo.put("left", er.left); eo.put("top", er.top); eo.put("right", er.right); eo.put("bottom", er.bottom); }
                                 words.put(eo);
                             }
                         }
