@@ -67,10 +67,10 @@ const addMonths=(s,k)=>{const d=new Date(s+'T00:00:00'),day=d.getDate();d.setDat
 function autoJobs(){
  S.rec.forEach(r=>{if(!r.mode){r.mode='days';r.days=[r.day||1];r.wd=[];r.lastRun=r.last?iso(new Date(+r.last.slice(0,4),+r.last.slice(5,7),0)):addD(today(),-1)}
   let from=addD(r.lastRun||addD(today(),-1),1);const mf=addD(today(),-62);if(from<mf)from=mf;let cnt=0,sum=0;
-  for(let s=from;s<=today();s=addD(s,1)){if(recHit(r,s)){const inc=r.type==='inc';addTx({type:inc?'inc':'exp',amt:r.amt,acc:r.acc,cat:r.name,note:inc?'Auto-add':'Auto-deduct',date:s});cnt++;sum+=r.amt}}
+  for(let s=from;s<=today();s=addD(s,1)){if(recHit(r,s)){const inc=r.type==='inc';addTx({type:inc?'inc':'exp',amt:r.amt,acc:r.acc,cat:r.name,note:inc?'Auto-add':'Auto-deduct',date:s,time:'00:00'});cnt++;sum+=r.amt}}
   r.lastRun=today();if(cnt)toast((r.type==='inc'?'Received: ':'Deducted: ')+r.name+(cnt>1?' x'+cnt:'')+' '+P(sum))});
  S.acc.forEach(a=>{if(!a.lastInt)a.lastInt=today();if(!a.rate||a.bal<=0)return;const fq=a.freq||'monthly',per={daily:365,monthly:12,quarterly:4,yearly:1}[fq],step=s=>fq==='daily'?addD(s,1):addMonths(s,fq==='quarterly'?3:fq==='yearly'?12:1);let cur=a.lastInt,c=0;
-  while(step(cur)<=today()&&c<62){cur=step(cur);const it=a.bal*a.rate/100/per*(1-(a.tax||0)/100);if(it>=0.01)addTx({type:'inc',amt:Math.round(it*100)/100,acc:a.id,cat:'Interest',note:'Auto interest',date:cur});c++}a.lastInt=cur});
+  while(step(cur)<=today()&&c<62){cur=step(cur);const it=a.bal*a.rate/100/per*(1-(a.tax||0)/100);if(it>=0.01)addTx({type:'inc',amt:Math.round(it*100)/100,acc:a.id,cat:'Interest',note:'Auto interest',date:cur,time:'00:00'});c++}a.lastInt=cur});
  S.loans.forEach(l=>{if(l.paid>=l.total)return;const d=daysTo(l.due);
   if(d<0)toast('OVERDUE: '+l.name+' (due '+l.due+')');else if(d<=3)toast(d===0?'Due today: '+l.name:'Due in '+d+' days: '+l.name)});
  save()}
@@ -94,14 +94,14 @@ ${S.budget?`<div class="bar ${pct>=100?'x':pct>=80?'w':''}"><i style="width:${pc
 <div id="tprev" class="mut" style="margin:6px 0"></div>
 <div class="row"><input id="tc" placeholder="Category (food, bills...)" list="cl"><select id="tw">${accOpts()}</select></div>
 <datalist id="cl"><option>Food</option><option>Bills</option><option>Transport</option><option>Health</option><option>Entertainment</option><option>Salary</option><option>Savings</option></datalist>
-<div class="row"><input id="tn" placeholder="Note (optional)"><input id="td" type="date" value="${today()}"></div>
+<div class="row"><input id="tn" placeholder="Note (optional)"></div><div class="row"><div><label>Date</label><input id="td" type="date" value="${today()}"></div><div><label>Time</label><input id="tti" type="time" value="${nowT()}"></div></div>
 <button style="margin-top:8px" onclick="addT()">Save</button></div>
 <div class="card"><h2>Spending by category</h2>${Object.keys(cats).length?Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([c,a])=>`<div>${esc(c)} <span class="mut">${P(a)}</span><div class="bar"><i style="width:${a/exp*100}%"></i></div></div>`).join(''):'<div class="mut">No expenses this month yet.</div>'}</div>
-${extras(tx,exp)}<div class="card"><h2>History (${tx.length})</h2>${tx.length?tx.map(t=>`<div class="li"><div>${esc(t.item||t.cat||'—')}${t.item?` <span class="mut">(${esc(t.cat||'')})</span>`:''}<div class="mut">${t.qty>1?t.qty+' × '+P(t.unit)+' each = '+P(t.amt)+' · ':''}${t.date} ${t.time||''} · ${esc(accName(t.acc))}${t.note?' · '+esc(t.note):''}</div></div><div class="right ${t.type==='inc'?'pos':'neg'}">${t.type==='inc'?'+':'−'}${P(t.amt)}<br><button class="d" onclick="delTx('${t.id}')">Delete</button></div></div>`).join(''):'<div class="mut">No records yet.</div>'}</div>`}
+${extras(tx,exp)}<div class="card"><h2>History (${tx.length}) <button class="g" style="float:right;padding:4px 10px;font-size:12px" onclick="flipHist()">${localStorage.getItem('ipon_hist_order')==='new'?'Newest first':'Oldest first'}</button></h2>${(_hd='',tx.length)?sortTx(tx).map(t=>hdr(t)+`<div class="li"><div>${esc(t.item||t.cat||'—')}${t.item?` <span class="mut">(${esc(t.cat||'')})</span>`:''}<div class="mut">${t.qty>1?t.qty+' × '+P(t.unit)+' each = '+P(t.amt)+' · ':''}${t.date} ${t12(t.time)} · ${esc(accName(t.acc))}${t.note?' · '+esc(t.note):''}</div></div><div class="right ${t.type==='inc'?'pos':'neg'}">${t.type==='inc'?'+':'−'}${P(t.amt)}<br><button class="d" onclick="delTx('${t.id}')">Delete</button></div></div>`).join(''):'<div class="mut">No records yet.</div>'}</div>`}
 function ttc(){const inc=v('tt')==='inc';['ti','tqd','tmd'].forEach(i=>{const e=$(i);if(e)e.style.display=inc?'none':''});tp()}
 function calcQ(){if(v('tt')==='inc'){const a=n('ta');return{q:1,total:a,unit:a}}const q=Math.max(0,parseFloat(v('tq'))||1)||1,a=n('ta'),each=v('tm')==='each';return{q,total:each?a*q:a,unit:each?a:a/q}}
 function tp(){const c=calcQ(),e=$('tprev');if(!e)return;if(v('tt')==='inc'){e.textContent='';return}e.textContent=n('ta')?(c.q>1?c.q+' pcs: '+P(c.unit)+' each = '+P(c.total)+' total':'Total: '+P(c.total)):''}
-function addT(){const c=calcQ();if(!(c.total>0))return toast('Enter an amount.');const r2=x=>Math.round(x*100)/100;addTx({type:v('tt'),amt:r2(c.total),acc:v('tw'),cat:v('tc')||'Other',item:v('tt')==='inc'?'':v('ti').trim(),qty:c.q,unit:r2(c.unit),note:v('tn'),date:v('td')||today()});save();draw()}
+function addT(){const c=calcQ();if(!(c.total>0))return toast('Enter an amount.');const r2=x=>Math.round(x*100)/100;addTx({type:v('tt'),amt:r2(c.total),acc:v('tw'),cat:v('tc')||'Other',item:v('tt')==='inc'?'':v('ti').trim(),qty:c.q,unit:r2(c.unit),note:v('tn'),date:v('td')||today(),time:v('tti')||nowT()});save();draw()}
 function delTx(id){const t=S.tx.find(x=>x.id===id),a=S.acc.find(x=>x.id===t.acc);if(a)a.bal+=t.type==='inc'?-t.amt:t.amt;S.tx=S.tx.filter(x=>x.id!==id);save();draw()}
 
 function grocery(){
@@ -350,6 +350,13 @@ function loadBackup(t){try{t=String(t).replace(/^\uFEFF/,'').trim();if(!t)throw 
  catch(e){alert('Could not restore: '+((e&&e.message)||e))}}
 function imp(el){const f=el.files[0];if(!f)return;el.value='';if(!f.size)return alert('The file "'+f.name+'" is empty (0 KB). It may not have finished downloading.');toast('Reading '+f.name+' ('+Math.round(f.size/1024)+' KB)...');f.text().then(loadBackup).catch(e=>alert('Could not read the file: '+((e&&e.message)||e)))}
 function restoreBk(){loadBackup(v('bk'))}
+let _hd='';
+const nowT=()=>new Date().toTimeString().slice(0,5);
+const t12=s=>{if(!s)return'';const [hh,mm]=s.split(':').map(Number);return((hh%12)||12)+':'+pad(mm)+' '+(hh>=12?'PM':'AM')};
+const dayLabel=d=>{const t=today();return d===t?'Today':d===addD(t,-1)?'Yesterday':d+' ('+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(d+'T00:00:00').getDay()]+')'};
+const hdr=t=>t.date!==_hd?(_hd=t.date,`<div class="mut" style="margin:10px 0 2px;font-weight:600">${dayLabel(t.date)}</div>`):'';
+function sortTx(a){const r=a.map((t,i)=>({t,i})).sort((x,y)=>{const kx=x.t.date+' '+(x.t.time||'00:00'),ky=y.t.date+' '+(y.t.time||'00:00');return kx!==ky?(kx<ky?-1:1):y.i-x.i}).map(o=>o.t);return localStorage.getItem('ipon_hist_order')==='new'?r.reverse():r}
+function flipHist(){localStorage.setItem('ipon_hist_order',localStorage.getItem('ipon_hist_order')==='new'?'old':'new');draw()}
 const tabs=[['home','Home'],['grocery','Grocery'],['loans','Loans'],['goals','Savings'],['wallets','Wallets']];
 function draw(){$('app').innerHTML=userBar()+{home,grocery,loans,goals,wallets}[tab]();if(tab==='grocery'&&S.trip)setTimeout(warm,1000);
  $('nav').innerHTML=tabs.map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';draw();scrollTo(0,0)">${l}</button>`).join('')}
