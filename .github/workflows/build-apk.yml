@@ -10,6 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the app with its version number
+        run: |
+          sed -i "s/const APP_BUILD=0,APP_REPO='';/const APP_BUILD=${{ github.run_number }},APP_REPO='${{ github.repository }}';/" www/index.html
+          grep -n "const APP_BUILD" www/index.html | head -1
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -31,6 +35,7 @@ jobs:
           cp OcrPlugin.java $PKG/OcrPlugin.java
           cp MainActivity.java $PKG/MainActivity.java
           cp BiometricPlugin.java $PKG/BiometricPlugin.java
+          cp UpdatePlugin.java $PKG/UpdatePlugin.java
           sed -i '/^dependencies {/a implementation "com.google.mlkit:text-recognition:16.0.0"' android/app/build.gradle
           sed -i '/^dependencies {/a implementation "androidx.biometric:biometric:1.1.0"' android/app/build.gradle
           grep -n "mlkit" android/app/build.gradle
@@ -44,7 +49,7 @@ jobs:
           grep -n -E "versionCode|versionName|storeFile" android/app/build.gradle
       - name: Add camera and notification permissions
         run: |
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application#' android/app/src/main/AndroidManifest.xml
       - name: App icon
         continue-on-error: true
         run: |
@@ -67,7 +72,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete latest -y --cleanup-tag || true
-          gh release create latest budget-tracker.apk --title "Budget Tracker APK" --notes "Download budget-tracker.apk and install it on your Android phone."
+          gh release create latest budget-tracker.apk --title "Budget Tracker APK" --notes "versionCode=${{ github.run_number }}. Download budget-tracker.apk and install it on your Android phone."
       - uses: actions/upload-artifact@v4
         with:
           name: budget-tracker-apk
