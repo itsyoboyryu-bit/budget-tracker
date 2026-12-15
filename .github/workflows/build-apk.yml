@@ -10,9 +10,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check that all needed files are in the repository
+        run: |
+          for f in OcrPlugin.java BiometricPlugin.java UpdatePlugin.java MainActivity.java debug.keystore package.json www/index.html; do
+            if [ ! -f "$f" ]; then echo "MISSING FILE: $f . Upload it to the main page of the repository (not inside www, except index.html)."; exit 1; fi
+          done
       - name: Stamp the app with its version number
         run: |
-          sed -i "s/const APP_BUILD=0,APP_REPO='';/const APP_BUILD=${{ github.run_number }},APP_REPO='${{ github.repository }}';/" www/index.html
+          sed -i "s|const APP_BUILD=0,APP_REPO='';|const APP_BUILD=${{ github.run_number }},APP_REPO='${{ github.repository }}';|" www/index.html
           grep -n "const APP_BUILD" www/index.html | head -1
       - uses: actions/setup-node@v4
         with:
@@ -60,7 +65,12 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          for i in 1 2 3 4; do
+            ./gradlew assembleDebug && break
+            if [ $i -eq 4 ]; then exit 1; fi
+            echo "Build failed (maybe a temporary download limit). Waiting 60 seconds, then trying again ($i/4)..."
+            sleep 60
+          done
       - name: Rename APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk budget-tracker.apk
       - name: Show signing fingerprint and version (the fingerprint must be the same in every build)
