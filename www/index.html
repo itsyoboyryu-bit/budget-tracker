@@ -134,10 +134,13 @@ function finishTrip(){const T=S.trip;if(!T.items.length)return toast('No items i
  S.trips.unshift({...T,id:tid,total,store:T.store});S.trip=null;save();draw();toast('Recorded: '+P(total))}
 
 function loans(){
- const incA=monthTx(ym(today())).filter(t=>t.type==='inc').reduce((s,t)=>s+t.amt,0),incR=S.rec.filter(r=>r.type==='inc').reduce((s,r)=>s+r.amt*perMonth(r),0),inc=Math.max(incA,incR);
- const active=S.loans.filter(l=>l.paid<l.total),mp=active.filter(l=>l.kind!=='one'||ym(l.due)===ym(today())).reduce((s,l)=>s+lamt(l),0),rc=S.rec.filter(r=>r.type!=='inc').reduce((s,r)=>s+r.amt*perMonth(r),0),free=rnd(inc-rc-mp);
- return `<h1>Loans</h1>${loanTotal()}<div class="card"><h2>Can I still afford my loans?</h2><div class="mut">Monthly income (the higher of your income so far this month and your repeating salary): <b>${P(inc)}</b><br>− Monthly bills (repeating expenses, estimated): <b>${P(rc)}</b><br>− Loan payments due this month: <b>${P(mp)}</b></div>
-<div class="big ${free>=0?'pos':'neg'}">${P(free)}</div><div class="mut">${!inc?'Add your income first (Home, Income) or set a repeating salary in Wallets.':free>=0?'You can afford it. You will have money left after all payments.':'Not yet affordable. Payments and bills exceed your income.'}</div></div>
+ const dw=S.acc.filter(a=>(a.type||'debit')==='debit'),ids=S.loanWallets||loanDef(),sel=dw.filter(a=>ids.includes(a.id));
+ const held=rnd(sel.reduce((s,a)=>s+a.bal,0)),active=S.loans.filter(l=>l.paid<l.total-0.005),eom=ym(today())+'-31',due=rnd(active.filter(l=>l.due<=eom).reduce((s,l)=>s+lamt(l),0)),all=rnd(active.reduce((s,l)=>s+Math.max(0,l.total-l.paid),0)),after=rnd(held-due);
+ return `<h1>Loans</h1>${loanTotal()}<div class="card"><h2>Can I still afford my loans?</h2><div class="mut">Based only on the money you hold now in the wallets ticked below.</div>
+${dw.map(a=>`<label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" style="width:auto" ${ids.includes(a.id)?'checked':''} onchange="loanWal('${a.id}',this.checked)"> ${esc(a.name)} <span class="mut">${P(a.bal)}</span></label>`).join('')||'<div class="mut">No wallets yet.</div>'}
+<div style="margin-top:10px">Money I hold: <b>${P(held)}</b><br>Loans due this month (including overdue): <b>${P(due)}</b></div>
+<div class="big ${after>=0?'pos':'neg'}">${P(after)}</div><div class="mut">${!active.length?'You have no active loans.':!due?'Nothing is due this month.':after>=0?'You can pay everything due this month. This is what is left after paying it.':'You are short by '+P(-after)+' for this month.'}</div>
+${active.length?`<div class="mut" style="margin-top:6px">To pay all your loans right now you need <b>${P(all)}</b>: ${held>=all?'you have enough.':'you need '+P(rnd(all-held))+' more.'}</div>`:''}</div>
 <div class="card"><h2>Add loan</h2><input id="ln" placeholder="Name (e.g. SSS loan)"><label>Payment type</label><select id="lk" onchange="lkc()"><option value="monthly">Monthly payments</option><option value="one">One-time payment</option></select><div class="row"><input id="lt" type="number" placeholder="Total to pay"><input id="lm" type="number" placeholder="Monthly payment (auto if blank)"></div><div id="lmo"><div class="row"><div><label>Date borrowed</label><input id="lb" type="date" value="${today()}"></div><div><label>Number of months</label><input id="lc" type="number" min="1" placeholder="e.g. 12"></div></div><div class="mut">Due dates follow the same day every month after the date borrowed.</div></div><div id="lone" style="display:none"><label>Due date</label><input id="ld" type="date" value="${today()}"></div><label>Already paid (optional)</label><input id="lp" type="number" value="0"><button style="margin-top:8px" onclick="addLoan()">Save</button></div>
 ${S.loans.map(l=>{const bal=Math.max(0,l.total-l.paid),done=bal<=0,d=daysTo(l.due),st=done?['Paid','']:d<0?['Overdue','b']:d<=3?['Due soon','w']:['Upcoming',''];
  return `<div class="card"><div class="row" style="justify-content:space-between"><b>${esc(l.name)}</b><span class="pill ${st[1]}" style="flex:0">${st[0]}</span></div>
@@ -447,6 +450,8 @@ function saveTxEdit(id){const t=S.tx.find(x=>x.id===id),inc=v('et')==='inc',q=in
  if(!inc){const m=shortMsg(v('ew'),total);if(m){if(oldAcc)oldAcc.bal=rnd(oldAcc.bal-delta(t));return alert(m)}}
  const na=S.acc.find(x=>x.id===v('ew'));if(na)na.bal=rnd(na.bal+(inc?total:-total));
  Object.assign(t,{type:inc?'inc':'exp',amt:total,acc:v('ew'),cat:v('ec')||'Other',item:inc?'':v('ei').trim(),qty:q,unit,note:v('en'),date:v('ed')||t.date,time:v('eh')||t.time});save();closeOv();draw();toast('Transaction updated.')}
+const loanDef=()=>{const dw=S.acc.filter(a=>(a.type||'debit')==='debit'),d=dw.filter(a=>/\bcash\b/i.test(a.name));return(d.length?d:dw).map(a=>a.id)};
+function loanWal(id,on){const s=new Set(S.loanWallets||loanDef());if(on)s.add(id);else s.delete(id);S.loanWallets=[...s];save();draw()}
 const tabs=[['home','Home'],['grocery','Grocery'],['loans','Loans'],['goals','Savings'],['wallets','Wallets']];
 function draw(){$('app').innerHTML=userBar()+{home,grocery,loans,goals,wallets}[tab]();if(tab==='grocery'&&S.trip)setTimeout(warm,1000);
  $('nav').innerHTML=tabs.map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';draw();scrollTo(0,0)">${l}</button>`).join('')}
