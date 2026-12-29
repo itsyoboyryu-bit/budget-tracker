@@ -85,11 +85,7 @@ function home(){
  const left=rnd(inc-exp),pct=S.budget?Math.min(100,exp/S.budget*100):0;
  const cats={};tx.filter(t=>t.type==='exp'&&!isSav(t)).forEach(t=>cats[t.cat]=(cats[t.cat]||0)+t.amt);
  return `<h1>Month: <input type="month" id="mo" value="${month}" onchange="setHmonth(this.value)" style="width:auto;font:inherit"></h1>
-${moneyCard()}<div class="card"><div class="row"><div><div class="mut">Income</div><div class="big pos">${P(inc)}</div></div><div><div class="mut">Expenses</div><div class="big neg">${P(exp)}</div></div></div>
-<div class="mut" style="margin-top:6px">${left>=0?'Left over / saved':'Shortfall'} this month</div><div class="big ${left>=0?'pos':'neg'}">${P(left)}</div><div class="mut" style="font-size:12px">Left over = Income − Expenses. Money put into savings goals counts as saved${sv?' ('+P(sv)+' this month)':''}. Transfers between wallets are not counted.</div>
-${S.budget?`<div class="bar ${pct>=100?'x':pct>=80?'w':''}"><i style="width:${pct}%"></i></div><div class="mut">${P(exp)} / ${P(S.budget)} budget (${pct.toFixed(0)}%)</div>`:''}
-<div class="row" style="margin-top:8px"><input id="bud" type="number" placeholder="Monthly budget" value="${S.budget||''}"><button class="g" onclick="S.budget=n('bud');save();draw()">Set budget</button></div></div>
-<div class="card"><h2>Add transaction</h2><div class="row"><select id="tt" onchange="ttc()"><option value="exp">Expense</option><option value="inc">Income</option></select><input id="ti" placeholder="Item (e.g. calamares)"></div>
+${moneyCard()}<div class="card"><h2>Add transaction</h2><div class="row"><select id="tt" onchange="ttc()"><option value="exp">Expense</option><option value="inc">Income</option></select><input id="ti" placeholder="Item (e.g. calamares)"></div>
 <div class="row"><div id="tqd"><label>Quantity</label><input id="tq" type="number" min="0" step="any" value="1" oninput="tp()"></div><div id="tmd"><label>The amount you enter is</label><select id="tm" onchange="tp()"><option value="total">Total paid</option><option value="each">Price per piece</option></select></div><div><label>Amount</label><input id="ta" type="number" step="0.01" placeholder="Amount" oninput="tp()"></div></div>
 <div id="tprev" class="mut" style="margin:6px 0"></div>
 <div class="row"><input id="tc" placeholder="Category (food, bills...)" list="cl"><select id="tw">${accOpts()}</select></div>
@@ -465,11 +461,18 @@ function saveTfr(id){const t=S.tx.find(x=>x.id===id),m=rnd(n('ea')),f=S.acc.find
  const sm=shortMsg(f.id,m);if(sm){if(of)of.bal=rnd(of.bal-t.amt);if(ot)ot.bal=rnd(ot.bal+t.amt);return alert(sm)}
  f.bal=rnd(f.bal-m);to.bal=rnd(to.bal+m);Object.assign(t,{acc:f.id,to:to.id,amt:m,note:v('en'),date:v('ed')||t.date,time:v('eh')||t.time});save();afterEdit();toast('Transfer updated.')}
 function moneyCard(){const ok=S.acc.filter(a=>(a.type||'debit')==='debit'&&a.net!==false),isC=a=>/\bcash\b/i.test(a.name),cs=ok.filter(isC),ws=ok.filter(a=>!isC(a)),cash=rnd(cs.reduce((s,a)=>s+a.bal,0)),wal=rnd(ws.reduce((s,a)=>s+a.bal,0)),tot=rnd(cash+wal),other=S.acc.some(a=>(a.type||'debit')!=='debit');
+ const tx=monthTx(month),inc=rnd(tx.filter(t=>t.type==='inc').reduce((s,t)=>s+t.amt,0)),exp=rnd(tx.filter(t=>t.type==='exp'&&!isSav(t)).reduce((s,t)=>s+t.amt,0)),pct=S.budget?Math.min(100,exp/S.budget*100):0;
  const row=a=>`<div class="li" style="padding:4px 0"><span>${esc(a.name)}</span><b>${P(a.bal)}</b></div>`;
  return `<div class="card"><h2>Money I have now</h2><div class="row"><div><div class="mut">Cash on hand</div><div class="big">${P(cash)}</div></div><div><div class="mut">In wallets &amp; banks</div><div class="big">${P(wal)}</div></div></div>
 <div class="mut" style="margin-top:8px">Total left over (Cash + Wallets)</div><div class="big ${tot>=0?'pos':'neg'}">${P(tot)}</div>
 <details style="margin-top:6px"><summary class="mut">See each wallet</summary>${cs.length?'<div class="mut" style="margin-top:6px">Cash</div>'+cs.map(row).join(''):''}${ws.length?'<div class="mut" style="margin-top:6px">Wallets &amp; banks</div>'+ws.map(row).join(''):''}${!ok.length?'<div class="mut">No wallets yet.</div>':''}</details>
-<div class="mut" style="font-size:12px;margin-top:6px">This is all the money you have right now. ${other?'Credit, loan and asset accounts are not counted. ':''}Wallets switched off in "Include in net balance" are not counted.</div></div>`}
+<div class="mut" style="font-size:12px;margin-top:6px">This is all the money you have right now. ${other?'Credit, loan and asset accounts are not counted. ':''}Wallets switched off in "Include in net balance" are not counted.</div>
+<div style="border-top:1px solid var(--line);margin:12px 0 8px"></div>
+<div class="mut">${mLabel(month)}</div><div class="row"><div><div class="mut">Income</div><div class="big pos">${P(inc)}</div></div><div><div class="mut">Expenses</div><div class="big neg">${P(exp)}</div></div></div>
+${S.budget?`<div class="bar ${pct>=100?'x':pct>=80?'w':''}"><i style="width:${pct}%"></i></div><div class="mut">${P(exp)} / ${P(S.budget)} budget (${pct.toFixed(0)}%)</div>`:''}
+<div class="row" style="margin-top:8px"><input id="bud" type="number" placeholder="Monthly budget" value="${S.budget||''}"><button class="g" onclick="S.budget=n('bud');save();draw()">Set budget</button></div>
+<div class="mut" style="font-size:12px;margin-top:6px">Expenses do not include money moved between wallets or put into savings goals.</div></div>
+`}
 const tabs=[['home','Home'],['grocery','Grocery'],['loans','Loans'],['goals','Savings'],['wallets','Wallets']];
 function draw(){$('app').innerHTML=userBar()+{home,grocery,loans,goals,wallets}[tab]();if(tab==='grocery'&&S.trip)setTimeout(warm,1000);
  $('nav').innerHTML=tabs.map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';draw();scrollTo(0,0)">${l}</button>`).join('')}
